@@ -1,7 +1,58 @@
+<img src="images/icon.png" width="72" alt="">
+
 # Notyx
 
-Pizarra infinita de notas y dibujos para Windows.
+Notyx is an infinite whiteboard for notes and drawings on Windows. It works offline, needs no account and keeps your notes on your own PC.
 
-**[Descargar Notyx 0.19.0](https://github.com/sp1derbot/Notyx-descargas/raw/main/Notyx_0.19.0_x64-setup.exe)**
+**[Download for Windows](../../releases/latest)**
 
-Al abrirse, Notyx mira aquí si hay una versión nueva y muestra el botón **Actualizar**. Las notas se guardan solo en tu PC.
+![A Notyx board with sticky notes, a task list, shapes and connectors](images/screenshot.png)
+
+## What you can do
+
+- Write on sticky notes, or place text anywhere on the board
+- Turn a note into a task list with checkboxes
+- Draw with a pen or highlighter; strokes are smoothed as you go
+- Add rectangles, ellipses and images
+- Connect things with curved lines and label them
+- Build a mind map from the keyboard: `Tab` adds a linked note, `Shift Tab` a sibling
+- Change the font, size, style and alignment of any text
+- Keep as many boards as you like, pin the important ones and search inside all of them
+- Export a board as a PNG image, or as a `.notyx` file you can import again
+
+Everything saves on its own while you work. Deleted boards stay in the trash for 30 days.
+
+## Install
+
+1. Download the `setup.exe` file from the [latest release](../../releases/latest).
+2. Run it. It does not ask for administrator permission.
+
+You need Windows 10 or 11, 64-bit. The interface is in Spanish.
+
+Windows may warn that the publisher is unknown, because the installer has no commercial code-signing certificate. To continue, choose **More info** and then **Run anyway**.
+
+## Updates
+
+When Notyx opens, it checks this repository for a new version. If there is one, an **Actualizar** (Update) button appears at the top. Click it and Notyx saves your work, updates and reopens. Each update is checked against the developer's signing key before it is installed.
+
+That check is the only connection Notyx makes. Your notes are never uploaded.
+
+## Shortcuts
+
+| Key | Action |
+| --- | --- |
+| `V` `H` | Select, move the board |
+| `N` `T` | Sticky note, text |
+| `P` `M` `E` | Pen, highlighter, eraser |
+| `R` `O` `C` `I` | Rectangle, ellipse, connector, image |
+| Mouse wheel | Zoom |
+| `Space` + drag | Move around the board |
+| `Shift 1` | Fit everything on screen |
+| `Ctrl N` | New board |
+| `Ctrl F` | Search all boards |
+| `Ctrl Z` `Ctrl Y` | Undo, redo |
+| `F1` | One-minute tutorial |
+
+## About this repository
+
+It holds the installers and update information. The source code is not published.

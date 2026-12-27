@@ -1,0 +1,20 @@
+name: Release
+on:
+  push:
+    branches: [main]
+    paths: [latest.json]
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Create the release for the version in latest.json
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(jq -r .version latest.json)
+          if gh release view "v$version" > /dev/null 2>&1; then exit 0; fi
+          jq -r '.notes // ""' latest.json > /tmp/notes.md
+          gh release create "v$version" "Notyx_${version}_x64-setup.exe" --title "Notyx $version" --notes-file /tmp/notes.md --target "$GITHUB_SHA"

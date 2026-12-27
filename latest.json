@@ -1,5 +1,6 @@
 {
   "version": "0.19.0",
+  "notes": "First public release.\n\n- Infinite board with sticky notes, text, drawing, shapes, connectors and images\n- Task lists, mind maps from the keyboard and search across all boards\n- Font, size, style and alignment for any text\n- Automatic updates: from this version on, Notyx tells you when there is a new one\n\nDownload `Notyx_0.19.0_x64-setup.exe` below. Windows 10 or 11, 64-bit. The interface is in Spanish.",
   "pub_date": "2026-12-27T11:47:19.828Z",
   "platforms": {
     "windows-x86_64": {

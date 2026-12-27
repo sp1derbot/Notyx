@@ -18,6 +18,7 @@ Notyx is an infinite whiteboard for notes and drawings on Windows. It works offl
 - Build a mind map from the keyboard: `Tab` adds a linked note, `Shift Tab` a sibling
 - Change the font, size, style and alignment of any text
 - Keep as many boards as you like, pin the important ones and search inside all of them
+- Choose the interface color and the language, English or Spanish
 - Export a board as a PNG image, or as a `.notyx` file you can import again
 
 Everything saves on its own while you work. Deleted boards stay in the trash for 30 days.
@@ -27,13 +28,13 @@ Everything saves on its own while you work. Deleted boards stay in the trash for
 1. Download the `setup.exe` file from the [latest release](../../releases/latest).
 2. Run it. It does not ask for administrator permission.
 
-You need Windows 10 or 11, 64-bit. The interface is in Spanish.
+You need Windows 10 or 11, 64-bit.
 
 Windows may warn that the publisher is unknown, because the installer has no commercial code-signing certificate. To continue, choose **More info** and then **Run anyway**.
 
 ## Updates
 
-When Notyx opens, it checks this repository for a new version. If there is one, an **Actualizar** (Update) button appears at the top. Click it and Notyx saves your work, updates and reopens. Each update is checked against the developer's signing key before it is installed.
+When Notyx opens, and every six hours while it is running, it checks this repository for a new version. You can also check from **Settings**. If there is one, an **Update** button appears at the top. Click it and Notyx saves your work, updates and reopens. Each update is checked against the developer's signing key before it is installed.
 
 That check is the only connection Notyx makes. Your notes are never uploaded.
 
@@ -51,6 +52,7 @@ That check is the only connection Notyx makes. Your notes are never uploaded.
 | `Ctrl N` | New board |
 | `Ctrl F` | Search all boards |
 | `Ctrl Z` `Ctrl Y` | Undo, redo |
+| `Ctrl ,` | Settings |
 | `F1` | One-minute tutorial |
 
 ## About this repository

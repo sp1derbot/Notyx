@@ -4,6 +4,8 @@
 
 Notyx is an infinite whiteboard for notes and drawings on Windows. It works offline, needs no account and keeps your notes on your own PC.
 
+Open source and made with vibecoding.
+
 **[Download for Windows](../../releases/latest)**
 
 ![A Notyx board with sticky notes, a task list, shapes and connectors](images/screenshot.png)
@@ -57,12 +59,25 @@ That check is the only connection Notyx makes. Your notes are never uploaded.
 
 ## Built with
 
-![Languages: TypeScript 77.5%, Rust 9.1%, CSS 8.3%, HTML 3.3%, JavaScript 1.7%](images/languages.svg)
-
 - **Rust** and [Tauri 2](https://tauri.app) for the desktop app, file storage and updates
 - **TypeScript** for the board and the interface, drawn on an HTML canvas
 - **HTML** and **CSS** for the layout and styles
 
-## About this repository
+Notyx is a vibecoding project: it was built by describing what it should do and letting AI write the code.
 
-It holds the installers and update information. The source code is not published.
+## Build from source
+
+You need [Node.js](https://nodejs.org), [Rust](https://rustup.rs) and the Visual Studio C++ Build Tools.
+
+```powershell
+npm install
+npm run tauri dev                     # run with live reload
+npm test                              # board and interface tests
+npm run tauri build -- --no-bundle    # creates src-tauri/target/release/notyx.exe
+```
+
+Code comments are in Spanish. The installers in this repository are signed with a private key, so a build of your own will not include the installer.
+
+## License
+
+[MIT](LICENSE). You can use, change and share the code, as long as you keep the license notice.

@@ -1,0 +1,75 @@
+/**
+ * Casillas de tareas. Viven en el propio texto, como líneas que empiezan por ☐ o ☑: así el formato
+ * de archivo no cambia y al copiar una lista se entiende en cualquier programa.
+ */
+export const OPEN = "☐ ", DONE = "☑ ";
+
+export const isTask = (line: string) => /^[☐☑]/.test(line);
+export const isDone = (line: string) => line.startsWith("☑");
+export const hasTasks = (text: string) => /^[☐☑]/m.test(text);
+export const plain = (line: string) => line.replace(/^[☐☑] ?/, "");
+
+/** Marca o desmarca la línea n. */
+export function toggleDone(text: string, n: number): string {
+  const lines = text.split("\n");
+  if (isTask(lines[n] ?? "")) lines[n] = (isDone(lines[n]) ? "☐" : "☑") + lines[n].slice(1);
+  return lines.join("\n");
+}
+
+/** Convierte las líneas en tareas, o las devuelve a texto si ya lo eran todas. Las vacías se respetan. */
+export function toggleTasks(text: string): string {
+  const lines = text.split("\n");
+  const full = lines.filter((l) => l.trim());
+  if (!full.length) return OPEN;
+  const off = full.every(isTask);
+  return lines.map((l) => (off ? plain(l) : !l.trim() || isTask(l) ? l : OPEN + l)).join("\n");
+}
+
+/** Cambio que hacer en el texto: sustituir de `from` a `to` por `put` y dejar el cursor en `caret`. */
+export type Edit = { from: number; to: number; put: string; caret: number };
+
+const lineAt = (text: string, at: number) => {
+  const from = text.lastIndexOf("\n", at - 1) + 1;
+  const end = text.indexOf("\n", at);
+  return { from, to: end < 0 ? text.length : end, line: text.slice(from, end < 0 ? undefined : end) };
+};
+const marker = (line: string) => line.length - plain(line).length;
+
+/**
+ * Escribir `[] `, `[ ] ` o `[x] ` al empezar una línea crea una casilla. `added` son los caracteres
+ * recién escritos: si no completan la marca no se toca, para poder deshacerla y dejar los corchetes.
+ */
+export function typed(text: string, caret: number, added = 1): Edit | null {
+  const { from } = lineAt(text, caret);
+  const m = /^\[( |x)?\] /i.exec(text.slice(from, caret));
+  if (!m || caret - added >= from + m[0].length) return null;
+  return { from, to: from + m[0].length, put: m[1]?.trim() ? DONE : OPEN, caret: caret - m[0].length + 2 };
+}
+
+/** Intro sigue la lista; en una tarea vacía, la termina. */
+export function enter(text: string, start: number, end: number): Edit | null {
+  const { from, line } = lineAt(text, start);
+  const k = marker(line);
+  if (!isTask(line) || start < from + k) return null;
+  if (start === end && !plain(line).trim()) return { from, to: from + line.length, put: "", caret: from };
+  return { from: start, to: end, put: "\n" + OPEN, caret: start + 3 };
+}
+
+/** Retroceso justo tras la casilla la quita entera. */
+export function backspace(text: string, start: number, end: number): Edit | null {
+  const { from, line } = lineAt(text, start);
+  return start === end && isTask(line) && start === from + marker(line) ? { from, to: start, put: "", caret: from } : null;
+}
+
+/** Marca la tarea donde está el cursor. */
+export function check(text: string, caret: number): Edit | null {
+  const { from, line } = lineAt(text, caret);
+  return isTask(line) ? { from, to: from + 1, put: isDone(line) ? "☐" : "☑", caret } : null;
+}
+
+/** Pone o quita casillas en las líneas seleccionadas. */
+export function toggleRange(text: string, start: number, end: number): Edit {
+  const from = lineAt(text, start).from, to = lineAt(text, end).to;
+  const put = toggleTasks(text.slice(from, to));
+  return { from, to, put, caret: from + put.length };
+}

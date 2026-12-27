@@ -1,0 +1,8 @@
+node_modules/
+dist/
+src-tauri/target/
+src-tauri/gen/
+# Copias de versiones anteriores y dibujos personales
+respaldo/
+# Repositorio público con los instaladores
+descargas/

@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Notyx</title>
+  </head>
+  <body hidden>
+    <aside id="side" aria-label="Notas">
+      <header>
+        <button data-cmd="trash" class="icon back" data-tip="Volver a las notas" aria-label="Volver a las notas"><svg viewBox="0 0 24 24"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></button>
+        <h1 id="side-title">Notas</h1>
+        <button data-cmd="new" class="main" data-tip="Nueva nota" data-key="Ctrl N"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Nueva nota</button>
+        <button data-cmd="side" class="icon" data-tip="Ocultar la lista" data-key="Ctrl B" aria-label="Ocultar la lista"><svg viewBox="0 0 24 24"><path d="M12 6l-6 6 6 6M19 6l-6 6 6 6"/></svg></button>
+      </header>
+      <label id="search-box">
+        <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
+        <input id="search" type="search" placeholder="Buscar en tus notas" aria-label="Buscar en tus notas" autocomplete="off" spellcheck="false" />
+      </label>
+      <ul id="notes"></ul>
+      <div id="no-match" role="status" hidden><p></p><button data-cmd="clear-search">Borrar la búsqueda</button></div>
+      <button id="trash-open" data-cmd="trash"><svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>Papelera<span id="trash-count"></span></button>
+      <div id="trash-end">
+        <p>Cada nota se borra del todo a los 30 días</p>
+        <button data-cmd="empty-trash">Vaciar papelera</button>
+      </div>
+      <footer>
+        <button data-cmd="import" data-tip="Añadir un archivo .notyx a tus notas" data-key="Ctrl O"><svg viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M4 20h16"/></svg>Importar</button>
+        <button popovertarget="export-menu"><svg viewBox="0 0 24 24"><path d="M12 15V4M7 9l5-5 5 5M4 20h16"/></svg>Exportar</button>
+        <div id="export-menu" popover aria-label="Exportar">
+          <button data-cmd="export-image"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M4 17l5-5 4 4 3-3 4 4"/><circle cx="15.5" cy="8.5" r="1.3"/></svg><span>Imagen PNG<small>Para compartir o imprimir</small></span><kbd>Ctrl Mayús E</kbd></button>
+          <button data-cmd="export"><svg viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6zM14 3v4h4"/></svg><span>Archivo .notyx<small>Copia que se puede importar</small></span><kbd>Ctrl Mayús S</kbd></button>
+        </div>
+      </footer>
+    </aside>
+
+    <main id="stage">
+      <canvas id="board" tabindex="0" aria-label="Tablero"></canvas>
+      <textarea id="editor" hidden spellcheck="false" aria-label="Texto del objeto"></textarea>
+
+      <header id="top">
+        <button id="side-toggle" data-cmd="side" data-tip="Mostrar u ocultar la lista" data-key="Ctrl B" aria-controls="side"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/></svg>Notas</button>
+        <input id="board-name" maxlength="80" aria-label="Nombre de la nota" data-tip="Cambiar nombre" autocomplete="off" spellcheck="false" />
+        <span id="board-state" role="status"></span>
+        <button id="new-short" data-cmd="new" data-tip="Nueva nota" data-key="Ctrl N" aria-label="Nueva nota"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg><span>Nueva nota</span></button>
+        <div class="right">
+          <button id="update" class="main" data-cmd="update" hidden>Actualizar</button>
+          <button class="icon" data-cmd="tour" data-tip="Tutorial" data-key="F1" aria-label="Tutorial"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .8-1 1.7M12 16.8v.01"/></svg></button>
+          <button class="icon" data-cmd="settings" data-tip="Configuración" data-key="Ctrl ," aria-label="Configuración"><svg viewBox="0 0 24 24"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="3"/><circle cx="8" cy="17" r="3"/></svg></button>
+          <span class="sep"></span>
+          <button class="icon" data-cmd="undo" data-tip="Deshacer" data-key="Ctrl Z" aria-label="Deshacer"><svg viewBox="0 0 24 24"><path d="M8 5L4 9l4 4M4 9h10a6 6 0 0 1 0 12H9"/></svg></button>
+          <button class="icon" data-cmd="redo" data-tip="Rehacer" data-key="Ctrl Y" aria-label="Rehacer"><svg viewBox="0 0 24 24"><path d="M16 5l4 4-4 4M20 9H10a6 6 0 0 0 0 12h5"/></svg></button>
+          <span class="sep"></span>
+          <button class="icon" data-cmd="zoom-out" data-tip="Alejar" data-key="Ctrl -" aria-label="Alejar"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
+          <button data-cmd="zoom-reset" id="zoom-value" data-tip="Volver al 100%" data-key="Ctrl 0">100%</button>
+          <button class="icon" data-cmd="zoom-in" data-tip="Acercar" data-key="Ctrl +" aria-label="Acercar"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+          <button class="icon" data-cmd="zoom-fit" data-tip="Ver todo" data-key="Mayús 1" aria-label="Ver todo"><svg viewBox="0 0 24 24"><path d="M4 9V6a2 2 0 0 1 2-2h3M15 4h3a2 2 0 0 1 2 2v3M20 15v3a2 2 0 0 1-2 2h-3M9 20H6a2 2 0 0 1-2-2v-3"/></svg></button>
+        </div>
+      </header>
+
+      <section id="hint" aria-label="Tablero vacío">
+        <img src="/src/logo.png" width="72" height="63" alt="Notyx">
+        <h2>¿Por dónde empiezas?</h2>
+        <div>
+          <button data-cmd="first-note"><svg viewBox="0 0 24 24"><path d="M5 4h14v10l-6 6H5zM19 14h-6v6"/></svg>Escribir una nota</button>
+          <button data-cmd="first-pen"><svg viewBox="0 0 24 24"><path d="M4 20l1-5L16 4l4 4L9 19zM13.5 6.5l4 4"/></svg>Dibujar</button>
+          <button data-cmd="first-image"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M4 17l5-5 4 4 3-3 4 4"/><circle cx="15.5" cy="8.5" r="1.3"/></svg>Añadir una imagen</button>
+        </div>
+        <p>También puedes pegar o soltar una imagen en el tablero</p>
+      </section>
+
+      <section id="tour" aria-label="Tutorial" hidden>
+        <img src="/src/logo.png" width="48" height="42" alt="">
+        <div aria-live="polite">
+          <small id="tour-count"></small>
+          <h2 id="tour-title"></h2>
+          <p id="tour-text"></p>
+        </div>
+        <span class="tick"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Hecho</span>
+        <footer>
+          <button id="tour-close" data-cmd="tour-close"></button>
+          <button id="tour-next" data-cmd="tour-next"></button>
+        </footer>
+      </section>
+
+      <div id="look" role="toolbar" aria-label="Letra" hidden></div>
+      <div id="options" role="toolbar" aria-label="Opciones" hidden></div>
+      <nav id="tools" aria-label="Herramientas"></nav>
+    </main>
+
+    <div id="tip" role="tooltip" hidden></div>
+    <div id="toast" role="status" hidden></div>
+    <dialog id="confirm">
+      <form method="dialog">
+        <p>No se pudieron guardar los últimos cambios</p>
+        <div>
+          <button value="retry" class="main" autofocus>Reintentar</button>
+          <button value="close">Cerrar sin guardar</button>
+          <button value="cancel">Cancelar</button>
+        </div>
+      </form>
+    </dialog>
+    <dialog id="settings" aria-labelledby="settings-title">
+      <header>
+        <h2 id="settings-title">Configuración</h2>
+        <button class="close" aria-label="Cerrar"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+      </header>
+      <section>
+        <h3>Color</h3>
+        <div id="colors" role="group" aria-label="Color"></div>
+      </section>
+      <section>
+        <h3>Idioma</h3>
+        <div id="languages" role="group" aria-label="Idioma"><button data-lang="en" lang="en">English</button><button data-lang="es" lang="es">Español</button></div>
+      </section>
+      <section>
+        <h3>Actualizaciones</h3>
+        <div class="version"><p id="version-state" role="status"></p><button id="version-check"></button></div>
+      </section>
+    </dialog>
+    <dialog id="purge" aria-labelledby="purge-title">
+      <form method="dialog">
+        <p id="purge-title"></p>
+        <small>No se podrá recuperar</small>
+        <div>
+          <button value="keep" autofocus>Conservar</button>
+          <button value="purge" class="danger">Borrar para siempre</button>
+        </div>
+      </form>
+    </dialog>
+    <input type="file" id="image-input" accept="image/png,image/jpeg,image/webp,image/gif" multiple hidden />
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

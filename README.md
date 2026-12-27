@@ -4,6 +4,8 @@
 
 Notyx is an infinite whiteboard for notes and drawings on Windows. It works offline, needs no account and keeps your notes on your own PC.
 
+![Rust](https://img.shields.io/badge/Rust-b7410e?logo=rust&logoColor=white) ![TypeScript](https://img.shields.io/badge/TypeScript-3178c6?logo=typescript&logoColor=white) ![Tauri](https://img.shields.io/badge/Tauri_2-24c8db?logo=tauri&logoColor=white)
+
 **[Download for Windows](../../releases/latest)**
 
 ![A Notyx board with sticky notes, a task list, shapes and connectors](images/screenshot.png)
@@ -54,6 +56,12 @@ That check is the only connection Notyx makes. Your notes are never uploaded.
 | `Ctrl Z` `Ctrl Y` | Undo, redo |
 | `Ctrl ,` | Settings |
 | `F1` | One-minute tutorial |
+
+## Built with
+
+- **Rust** and [Tauri 2](https://tauri.app) for the desktop app, file storage and updates
+- **TypeScript** for the board and the interface, drawn on an HTML canvas
+- **HTML** and **CSS** for the layout and styles
 
 ## About this repository
 

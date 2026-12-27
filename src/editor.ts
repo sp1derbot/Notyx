@@ -46,8 +46,6 @@ export class Editor {
     document.addEventListener("selectionchange", () => { if (!el.hidden && !this.composing) { this.read(); this.onSelect(); } });
   }
 
-  /** Hay una parte seleccionada, no todo ni solo el cursor. */
-  get partial(): boolean { return this.start < this.end && (this.start > 0 || this.end < this.text.length); }
   /** Un cambio de estilo toca a todo el objeto. */
   get whole(): boolean { this.read(); return !this.text || (this.start === 0 && this.end === this.text.length); }
 
@@ -102,6 +100,12 @@ export class Editor {
     this.text = text;
     this.start = this.end = caret;
     this.changed();
+  }
+
+  /** Vuelve a escribir donde se estaba. */
+  focus(): void {
+    this.el.focus();
+    this.show();
   }
 
   select(start: number, end: number): void {
@@ -228,7 +232,8 @@ export class Editor {
 
   private show(): void {
     const s = getSelection();
-    if (!s || this.el.hidden) return;
+    // Mover la selección le quitaría el teclado a quien lo tenga, como el tamaño de letra.
+    if (!s || document.activeElement !== this.el) return;
     const a = this.point(this.start), b = this.point(this.end);
     if (this.backward) s.setBaseAndExtent(...b, ...a);
     else s.setBaseAndExtent(...a, ...b);

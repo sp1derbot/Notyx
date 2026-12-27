@@ -1,4 +1,4 @@
-import type { Note } from "./files";
+import type { Folder, Note } from "./files";
 import { search, snippet, wordsOf, type Line } from "./find";
 import { lang, t } from "./lang";
 import { $, calm, EASE, line } from "./ui";
@@ -37,13 +37,22 @@ export function timeLeft(deletedAt: number, now = Date.now()): string {
 }
 
 type Actions = {
+  folders: readonly Folder[];
+  closed: ReadonlySet<string>;
+  fold(id: string): void; newIn(folder: string): void; renameFolder(id: string, name: string): void; removeFolder(id: string): void;
+  move(note: string, folder: string | null): void;
+  /** Con una nota, la mete en la carpeta nueva. */
+  newFolder(note?: string): void;
   texts(id: string): readonly Line[];
   /** Coincidencia en la que está el tablero. */
   at: { note: string; item: string | null } | null;
   restore(id: string): void; purge(id: string): void; thumb(id: string): HTMLElement; open(id: string): void; rename(id: string, name: string): void; remove(id: string): void; pin(id: string, pinned: boolean): void };
 
 const PIN = '<path d="M9 4h6l-1 6 3 3v2H7v-2l3-3zM12 15v5"/>';
+const FOLDER = "M3 18V6a2 2 0 0 1 2-2h4l2.5 3H19a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z";
 const ICONS = {
+  new: line('<path d="M12 5v14M5 12h14"/>'),
+  move: line(`<path d="${FOLDER}"/>`),
   pin: line(PIN),
   unpin: line(PIN),
   rename: line('<path d="M4 20l1-5L16 4l4 4L9 19zM13.5 6.5l4 4"/>'),
@@ -56,6 +65,71 @@ let renaming = false;
 let drawn = "";
 let first = true;
 
+/** Orden de la lista: cada carpeta con lo suyo y después las notas sueltas. Al buscar y en la papelera, sin carpetas. */
+export type Row = { folder: Folder; count: number; closed: boolean } | { note: Note; folder?: string } | { empty: string };
+export function rowsOf(list: readonly Note[], folders: readonly Folder[], closed: ReadonlySet<string>): Row[] {
+  const known = new Set(folders.map((f) => f.id));
+  return [
+    ...[...folders].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true })).flatMap((folder): Row[] => {
+      const inside = list.filter((n) => n.folder === folder.id), shut = closed.has(folder.id);
+      return [{ folder, count: inside.length, closed: shut }, ...(shut ? [] : inside.length ? inside.map((note) => ({ note, folder: folder.id })) : [{ empty: folder.id }])];
+    }),
+    ...list.filter((n) => !n.folder || !known.has(n.folder)).map((note) => ({ note })),
+  ];
+}
+
+const DRAG = "application/x-notyx-note";
+/** Arrastrar una nota a una carpeta la mete dentro; a la zona de sueltas, la saca. */
+function allowDrag(ul: HTMLElement, move: Actions["move"]): void {
+  const zone = (e: DragEvent) => (e.target as Element).closest<HTMLElement>("[data-folder]")?.dataset.folder ?? null;
+  const mark = (id: string | null) => { for (const li of ul.querySelectorAll<HTMLElement>("[data-folder]")) li.classList.toggle("drop", li.dataset.folder === id); };
+  ul.ondragstart = (e) => {
+    const id = (e.target as Element).closest<HTMLElement>("li")?.dataset.id;
+    if (!id || !e.dataTransfer) return;
+    e.dataTransfer.setData(DRAG, id);
+    e.dataTransfer.effectAllowed = "move";
+  };
+  ul.ondragover = (e) => {
+    if (!e.dataTransfer?.types.includes(DRAG)) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "move";
+    mark(zone(e));
+  };
+  ul.ondragleave = (e) => { if (!ul.contains(e.relatedTarget as Node | null)) mark(null); };
+  ul.ondragend = () => mark(null);
+  ul.ondrop = (e) => {
+    const id = e.dataTransfer?.getData(DRAG);
+    mark(null);
+    if (id) move(id, zone(e));
+  };
+}
+
+function openMenu(from: HTMLElement, note: Note, actions: Actions): void {
+  const menu = $("folder-menu");
+  const item = (text: string, icon: string, run: () => void, on = false) => {
+    const b = document.createElement("button"), name = document.createElement("span");
+    b.innerHTML = line(icon);
+    name.textContent = text;
+    b.append(name);
+    if (on) b.setAttribute("aria-current", "true");
+    b.onclick = () => { menu.hidePopover(); run(); };
+    return b;
+  };
+  menu.replaceChildren(
+    ...[...actions.folders].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true })).map((f) => item(f.name, `<path d="${FOLDER}"/>`, () => actions.move(note.id, f.id), f.id === note.folder)),
+    ...(note.folder ? [item(t("Sin carpeta"), '<path d="M6 6l12 12M18 6L6 18"/>', () => actions.move(note.id, null))] : []),
+    item(t("Nueva carpeta"), '<path d="M12 5v14M5 12h14"/>', () => actions.newFolder(note.id)),
+  );
+  menu.showPopover();
+  const a = from.getBoundingClientRect(), m = menu.getBoundingClientRect();
+  menu.style.left = `${Math.max(8, Math.min(a.left, innerWidth - m.width - 8))}px`;
+  menu.style.top = `${a.bottom + 4 + m.height > innerHeight - 8 ? Math.max(8, a.top - m.height - 4) : a.bottom + 4}px`;
+  menu.querySelector("button")!.focus();
+}
+
+/** Deja listo para escribir el nombre de una carpeta. */
+export const nameFolder = (id: string): void => void $("notes").querySelector(`li[data-id="f:${id}"]`)?.dispatchEvent(new Event("rename"));
+
 /** Lista de notas o papelera, lo más reciente primero. */
 export function showNotes(notes: readonly Note[], current: string | null, trash: boolean, actions: Actions): void {
   const query = $<HTMLInputElement>("search").value.trim();
@@ -66,9 +140,11 @@ export function showNotes(notes: readonly Note[], current: string | null, trash:
     const n = actions.at?.note === note.id ? Math.max(0, hits.findIndex((h) => h.item === actions.at!.item)) : 0;
     return [note.id, { text: snippet(hits[n], words), count: hits.length > 1 ? t("{n} de {total}", { n: n + 1, total: hits.length }) : "" }];
   }));
+  const flat = trash || !!words.length;
+  const layout: Row[] = flat ? list.map((note) => ({ note })) : rowsOf(list, actions.folders, actions.closed);
   const date = (n: Note) => (trash ? timeLeft(n.deleted_at) : when(n.edited));
   const empty = list.length ? "" : query ? t("Ninguna nota contiene «{texto}»", { texto: query }) : trash ? t("La papelera está vacía") : "";
-  const key = JSON.stringify([lang(), current, trash, empty, list.map((n) => [n.id, n.name, n.pinned, date(n), spots.get(n.id)])]);
+  const key = JSON.stringify([lang(), current, trash, empty, layout.map((r) => ("note" in r ? [r.note.id, r.note.name, r.note.pinned, date(r.note), spots.get(r.note.id), r.folder] : r))]);
   // Rehacer la lista mientras se escribe un nombre lo borraría.
   if (renaming || key === drawn) return;
   drawn = key;
@@ -76,15 +152,63 @@ export function showNotes(notes: readonly Note[], current: string | null, trash:
   $("no-match").querySelector("p")!.textContent = empty;
   $("no-match").querySelector("button")!.hidden = !query;
   const ul = $("notes");
+  allowDrag(ul, actions.move);
   const focused = ul.contains(document.activeElement)
     ? { id: document.activeElement!.closest("li")!.dataset.id, cls: document.activeElement!.className } : null;
 
   const rows = () => new Map([...ul.children].map((li) => [(li as HTMLElement).dataset.id, li as HTMLElement]));
   const before = new Map([...rows()].map(([id, li]) => [id, li.offsetTop]));
 
-  ul.replaceChildren(...list.map((n) => {
+  const icon = (cls: keyof typeof ICONS, label: string, of: string, run: (b: HTMLElement) => void) => {
+    const b = document.createElement("button");
+    b.className = cls;
+    b.innerHTML = ICONS[cls];
+    b.dataset.tip = t(label);
+    b.setAttribute("aria-label", `${t(label)} ${of}`);
+    b.onclick = () => run(b);
+    return b;
+  };
+  const naming = (li: HTMLElement, open: HTMLElement, rename: () => void) => {
+    open.ondblclick = rename;
+    li.onkeydown = (e) => { if (e.key === "F2") { e.preventDefault(); rename(); } };
+  };
+  const folderRow = ({ folder: f, count, closed }: Extract<Row, { count: number }>) => {
+    const li = document.createElement("li"), open = document.createElement("button"), name = document.createElement("span"), total = document.createElement("small"), acts = document.createElement("div");
+    li.className = "folder";
+    li.dataset.id = `f:${f.id}`;
+    li.dataset.folder = f.id;
+    open.className = "open";
+    open.setAttribute("aria-expanded", String(!closed));
+    open.innerHTML = line('<path d="M9 6l6 6-6 6"/>') + line(`<path d="${FOLDER}"/>`);
+    open.classList.toggle("has", closed && list.some((n) => n.id === current && n.folder === f.id));
+    name.textContent = f.name;
+    total.textContent = String(count);
+    open.append(name, total);
+    const rename = () => startRename(li, f.name, f.name, t("Nombre de la carpeta"), (v) => { drawn = ""; actions.renameFolder(f.id, v); });
+    // Un doble clic cambia el nombre: el segundo no debe plegarla otra vez.
+    open.onclick = (e) => { if (e.detail < 2) actions.fold(f.id); };
+    naming(li, open, rename);
+    li.addEventListener("rename", rename);
+    acts.className = "acts";
+    acts.append(icon("new", "Nota nueva en esta carpeta", f.name, () => actions.newIn(f.id)), icon("rename", "Cambiar nombre", f.name, rename), icon("remove", "Quitar carpeta", f.name, () => actions.removeFolder(f.id)));
+    li.append(open, acts);
+    return li;
+  };
+
+  ul.replaceChildren(...layout.map((r) => {
+    if ("count" in r) return folderRow(r);
     const li = document.createElement("li");
+    if ("empty" in r) {
+      li.className = "in none";
+      li.dataset.id = `e:${r.empty}`;
+      li.dataset.folder = r.empty;
+      li.textContent = t("Arrastra una nota aquí");
+      return li;
+    }
+    const n = r.note;
     li.dataset.id = n.id;
+    li.draggable = !flat;
+    if (r.folder) { li.className = "in"; li.dataset.folder = r.folder; }
     const open = document.createElement(trash ? "div" : "button");
     open.className = "open";
     if (n.id === current) open.setAttribute("aria-current", "true");
@@ -101,25 +225,15 @@ export function showNotes(notes: readonly Note[], current: string | null, trash:
       li.classList.add("spot");
       open.append(actions.thumb(n.id), name, time, text);
     } else open.append(actions.thumb(n.id), name, time);
-    const rename = () => startRename(li, n, (v) => { drawn = ""; actions.rename(n.id, v); });
+    const rename = () => startRename(li, n.name, nameOf(n), t("Nombre de la nota"), (v) => { drawn = ""; actions.rename(n.id, v); });
     if (!trash) {
       open.onclick = () => actions.open(n.id);
-      open.ondblclick = rename;
-      li.onkeydown = (e) => { if (e.key === "F2") { e.preventDefault(); rename(); } };
+      naming(li, open, rename);
     }
-    const icon = (cls: keyof typeof ICONS, label: string, run: () => void) => {
-      const b = document.createElement("button");
-      b.className = cls;
-      b.innerHTML = ICONS[cls];
-      b.dataset.tip = t(label);
-      b.setAttribute("aria-label", `${t(label)} ${nameOf(n)}`);
-      b.onclick = run;
-      return b;
-    };
     const acts = document.createElement("div");
     acts.className = "acts";
-    if (trash) acts.append(icon("restore", "Restaurar", () => actions.restore(n.id)), icon("purge", "Borrar para siempre", () => actions.purge(n.id)));
-    else acts.append(icon(n.pinned ? "unpin" : "pin", n.pinned ? "Dejar de fijar" : "Fijar arriba", () => actions.pin(n.id, !n.pinned)), icon("rename", "Cambiar nombre", rename), icon("remove", "Eliminar", () => actions.remove(n.id)));
+    if (trash) acts.append(icon("restore", "Restaurar", nameOf(n), () => actions.restore(n.id)), icon("purge", "Borrar para siempre", nameOf(n), () => actions.purge(n.id)));
+    else acts.append(icon(n.pinned ? "unpin" : "pin", n.pinned ? "Dejar de fijar" : "Fijar arriba", nameOf(n), () => actions.pin(n.id, !n.pinned)), icon("move", "Mover a una carpeta", nameOf(n), (b) => openMenu(b, n, actions)), icon("rename", "Cambiar nombre", nameOf(n), rename), icon("remove", "Eliminar", nameOf(n), () => actions.remove(n.id)));
     li.append(open);
     // El fragmento ocupa el sitio de los botones.
     if (!spot) li.append(acts);
@@ -134,14 +248,14 @@ export function showNotes(notes: readonly Note[], current: string | null, trash:
   if (focused) ul.querySelector<HTMLElement>(`li[data-id="${focused.id}"] :is(${/pin$/.test(focused.cls) ? ".pin, .unpin" : `.${focused.cls}`})`)?.focus();
 }
 
-function startRename(li: HTMLElement, n: Note, done: (name: string) => void): void {
+function startRename(li: HTMLElement, before: string, hint: string, label: string, done: (name: string) => void): void {
   if (renaming) return;
   renaming = true;
   const input = document.createElement("input");
-  input.value = n.name;
+  input.value = before;
   input.maxLength = 80;
-  input.placeholder = nameOf(n);
-  input.setAttribute("aria-label", t("Nombre de la nota"));
+  input.placeholder = hint;
+  input.setAttribute("aria-label", label);
   const old = [...li.children];
   li.replaceChildren(input);
   input.focus();
@@ -152,11 +266,13 @@ function startRename(li: HTMLElement, n: Note, done: (name: string) => void): vo
     const name = input.value.trim();
     li.replaceChildren(...old);
     li.querySelector<HTMLElement>(".open")!.focus();
-    done(keep && name ? name : n.name);
+    done(keep && name ? name : before);
   };
   input.onblur = () => finish(true);
   input.onkeydown = (e) => {
-    if (e.key === "Enter") finish(true);
-    if (e.key === "Escape") finish(false);
+    if (e.key !== "Enter" && e.key !== "Escape") return;
+    // Al acabar, el foco pasa a la fila: sin esto, la misma tecla la pulsaría.
+    e.preventDefault();
+    finish(e.key === "Enter");
   };
 }

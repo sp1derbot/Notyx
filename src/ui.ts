@@ -151,9 +151,9 @@ export type Option = { kind: "color" | "width" | "text" | "sep"; value?: string 
 
 export function showOptions(options: Option[], notes: boolean): void {
   const el = $("options");
-  el.hidden = !options.length;
+  $("panel").hidden = !options.length;
   // Al irse conserva los botones hasta que termina de desvanecerse.
-  if (el.hidden) return;
+  if (!options.length) return;
   el.classList.toggle("notes", notes);
   el.replaceChildren(...options.map((o) => {
     if (o.kind === "sep") return separator();
@@ -196,9 +196,27 @@ const ALIGN = {
   right: ["Alinear a la derecha", '<path d="M4 6h16M11 12h9M7 18h13"/>'],
 } as const;
 
-/** Panel de letra: fuente, tamaño, énfasis y alineación. Sin estado, se esconde. */
-export function showLook(s: LookState | null, fonts: Record<string, { name: string; family: string }>, set: (change: Look) => void, step: (by: 1 | -1) => void): void {
+const MIN_SIZE = 4, MAX_SIZE = 400;
+/** Tamaño escrito a mano, dentro de lo que se puede dibujar, o null si no es un número. */
+export function sizeFrom(text: string): number | null {
+  const n = Number(text.trim().replace(",", ".").replace(/ ?(px|pt)$/i, ""));
+  return text.trim() && Number.isFinite(n) && n > 0 ? Math.round(Math.min(MAX_SIZE, Math.max(MIN_SIZE, n))) : null;
+}
+
+type LookActions = {
+  set(change: Look): void;
+  step(by: 1 | -1): void;
+  /** Se deja de escribir el tamaño: con el teclado (`back`) o pulsando en `to`. */
+  leave(back: boolean, to: EventTarget | null): void;
+};
+
+/** Letra: fuente, tamaño, énfasis y alineación. Sin estado, se esconde. */
+export function showLook(s: LookState | null, fonts: Record<string, { name: string; family: string }>, { set, step, leave }: LookActions): void {
   const el = $("look");
+  // Rehacerlo mientras se escribe un tamaño lo borraría.
+  if (s && document.activeElement?.id === "size") return;
+  // Si se va el panel entero, se desvanece sin cambiar de alto.
+  if (!s && $("panel").hidden) return;
   el.hidden = !s;
   if (!s) return;
   const button = (label: string, run: () => void, on?: boolean, key = "") => {
@@ -218,12 +236,35 @@ export function showLook(s: LookState | null, fonts: Record<string, { name: stri
     b.style.fontFamily = f.family;
     return b;
   });
-  const less = button("Letra más pequeña", () => step(-1)), more = button("Letra más grande", () => step(1)), value = document.createElement("output");
+  const less = button("Letra más pequeña", () => step(-1)), more = button("Letra más grande", () => step(1)), value = document.createElement("input");
   less.innerHTML = line('<path d="M5 12h14"/>');
   more.innerHTML = line('<path d="M12 5v14M5 12h14"/>');
   less.disabled = s.size !== null && s.size <= SIZES[0];
   more.disabled = s.full || (s.size !== null && s.size >= SIZES[SIZES.length - 1]);
-  value.textContent = s.size === null ? t("Varios") : String(Math.round(s.size));
+  const shown = s.size === null ? "" : String(Math.round(s.size));
+  let applied = shown;
+  value.id = "size";
+  value.inputMode = "numeric";
+  value.autocomplete = "off";
+  value.maxLength = 6;
+  value.value = shown;
+  value.placeholder = t("Varios");
+  value.dataset.tip = t("Tamaño de la letra");
+  value.setAttribute("aria-label", t("Tamaño de la letra"));
+  const apply = () => {
+    const size = sizeFrom(value.value);
+    if (size === null || value.value === applied) return;
+    applied = value.value = String(size);
+    set({ size });
+  };
+  value.onfocus = () => value.select();
+  value.onblur = (e) => { apply(); leave(false, e.relatedTarget); };
+  value.onkeydown = (e) => {
+    if (e.key === "Escape") value.value = applied;
+    if (e.key === "Escape" || e.key === "Enter" || e.key === "Tab") { e.preventDefault(); apply(); leave(true, null); }
+    const by = e.key === "ArrowUp" ? 1 : e.key === "ArrowDown" ? -1 : 0;
+    if (by) { e.preventDefault(); value.value = String((sizeFrom(value.value) ?? SIZES[0]) + by); apply(); }
+  };
   const auto = s.auto === undefined ? [] : [button("Ajustar la letra al sitio", () => set({ size: undefined }), s.auto)];
   if (auto[0]) { auto[0].textContent = "Auto"; auto[0].className = "auto"; }
   const marks = ([["bold", "Negrita", "NB", "Ctrl B"], ["italic", "Cursiva", "KI", "Ctrl I"], ["under", "Subrayado", "SU", "Ctrl U"], ["strike", "Tachado", "TS", ""]] as const).map(([k, label, letter, key]) => {

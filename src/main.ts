@@ -3,15 +3,15 @@ import "@fontsource-variable/atkinson-hyperlegible-next/wght-italic.css";
 import "@fontsource-variable/plus-jakarta-sans/wght.css";
 import "./style.css";
 import { smooth } from "./smooth";
-import { between, boundsOf, boxFrom, canConnect, cloneItems, curveOf, freeSpot, groupItems, hits, intersects, labelBox, lookupIn, removeItems, rescale, resolveConnector, topHit, translate, ungroupItems, union, withGroups } from "./geometry";
+import { between, blockOf, boundsOf, boxFrom, canConnect, cloneItems, curveOf, endBox, freeSpot, groupItems, hits, inner, intersects, labelBox, lookupIn, removeItems, rescale, resolveConnector, together, topHit, translate, ungroupItems, union, withGroups } from "./geometry";
 import { Editor } from "./editor";
 import { guidesFor, snapBox, snapCorner, type Guide } from "./align";
 import * as files from "./files";
 import { setLang, t, translatePage, type Lang } from "./lang";
 import { version } from "../package.json";
-import { newId, parseBoard, relook, serialize, TEXT_LINE, textIn, titleOf, type Assets, type Box, type Camera, type Connector, type End, type Item, type Items, type Look, type Point } from "./model";
+import { newId, parseBoard, relook, serialize, TEXT_LINE, textIn, titleOf, type Assets, type Box, type Camera, type Connector, type End, type Item, type Items, type Joined, type Look, type Point } from "./model";
 import { KEYS, realign, shared, without, type Marks } from "./marks";
-import { nameOf, results, showNotes } from "./notes";
+import { nameFolder, nameOf, results, showNotes } from "./notes";
 import { familyOf, fitText, FONTS, handlesOf, LABEL_SIZE, labelFor, linkDots, loadFonts, Renderer, taskAt, textArea, textHeight } from "./render";
 import { Store } from "./store";
 import * as tasks from "./tasks";
@@ -31,12 +31,14 @@ const imageInput = $<HTMLInputElement>("image-input");
 const MIN_ZOOM = 0.05, MAX_ZOOM = 8;
 const NOTE_SIZE = 200;
 const CLIP = "application/x-notyx";
+/** Alto que ocupan abajo las herramientas y el panel de letra y colores. */
+const PANEL = 204;
 
 let camera: Camera = { x: 0, y: 0, zoom: 1 };
 let tool: Tool = "select";
 let selection: ReadonlySet<string> = new Set();
 let marquee: Box | null = null;
-let target: string | null = null;
+let target: Joined | null = null;
 let guides: Guide[] = [];
 /** Conector bajo el cursor. */
 let hover: string | null = null;
@@ -44,8 +46,6 @@ let editing: { id: string; fresh: boolean } | null = null;
 let spaceDown = false;
 let pointer: Point = { x: 400, y: 300 };
 const style = { note: NOTE_COLORS[0][0], ink: INK_COLORS[0][0], width: 4, link: INK_COLORS[0][0], linkWidth: WIDTHS[0][0], marker: MARKER_COLORS[0][0], markerWidth: 22, size: 24, look: undefined as Look | undefined };
-/** El panel de letra se queda abierto hasta que se cierra. */
-let lettering = false;
 
 /** Acción del puntero en curso. */
 type Gesture = { move(p: Point, e: PointerEvent): void; end(): void; cancel?(): void };
@@ -93,6 +93,18 @@ function refresh(): void {
   document.querySelector<HTMLButtonElement>('[data-cmd="empty-trash"]')!.disabled = !trash.length;
   search.placeholder = t(inTrash ? "Buscar en la papelera" : "Buscar en tus notas");
   showNotes(inTrash ? trash : notes, current, inTrash, {
+    folders,
+    closed,
+    fold: (id) => { fold(id); refresh(); },
+    newIn: (id) => { sideDone(); inTurn(() => addNote(empty(), null, id)); },
+    renameFolder: (id, name) => inTurn(async () => {
+      const f = folders.find((o) => o.id === id);
+      if (f && f.name !== name) { const next = await files.renameFolder(id, name); folders = folders.map((o) => (o.id === id ? next : o)); }
+      refresh();
+    }),
+    removeFolder: (id) => inTurn(() => removeFolder(id)),
+    move: (id, folder) => inTurn(() => moveNote(id, folder)),
+    newFolder: (id) => inTurn(() => newFolder(id)),
     texts: textsNow,
     at: spot,
     restore: (id) => inTurn(() => restoreNote(id)),
@@ -142,7 +154,11 @@ function options(): void {
     out.push({ kind: "sep" });
     list.forEach(([value, label], n) => out.push({ kind: "width", value: 2 + n * 4, label, on: now === value, run: () => { set(value); refresh(); } }));
   };
-  const patch = (p: object) => store.commit(store.items.map((i) => (selection.has(i.id) ? ({ ...i, ...p } as Item) : i)));
+  const patch = (p: object) => {
+    const items = store.items.map((i) => (selection.has(i.id) ? ({ ...i, ...p } as Item) : i));
+    if (editing) { store.preview(items); scheduleSave(); }
+    else store.commit(items);
+  };
   let notes = false;
 
   if (sel.length) {
@@ -154,7 +170,8 @@ function options(): void {
     if (is("note")) {
       notes = true;
       colors(NOTE_COLORS, color, (v) => { style.note = v; patch({ color: v }); });
-      if (!editing) out.push({ kind: "sep" }, { kind: "text", label: "Casillas", name: "tasks", on: sel.every((i) => "text" in i && tasks.hasTasks(i.text)), run: () => makeTasks(sel) });
+      out.push({ kind: "sep" }, { kind: "text", label: "Casillas", name: "tasks", on: sel.every((i) => "text" in i && tasks.hasTasks(i.text)),
+        run: () => (editing ? edit(tasks.toggleRange(editor.text, editor.start, editor.end)) : makeTasks(sel)) });
     } else if (markers) {
       colors(MARKER_COLORS, color, (v) => { style.marker = v; patch({ color: v }); });
       widths(MARKER_WIDTHS, width, (v) => { style.markerWidth = v; patch({ width: v }); });
@@ -166,18 +183,17 @@ function options(): void {
       colors(INK_COLORS, color, (v) => { style.ink = v; patch({ color: v }); });
       if (is("shape", "stroke", "connector")) widths(WIDTHS, width, (v) => { style.width = v; patch({ width: v }); });
     }
-    lettersButton(out);
-    if (!editing) {
-      if (out.length) out.push({ kind: "sep" });
-      if (oneGroup(sel)) out.push({ kind: "text", label: "Desagrupar", key: "Ctrl Mayús G", run: ungroup });
-      else if (sel.length > 1) out.push({ kind: "text", label: "Agrupar", key: "Ctrl G", run: group });
-      out.push(
-        { kind: "text", label: "Al frente", run: () => reorder(true) },
-        { kind: "text", label: "Al fondo", run: () => reorder(false) },
-        { kind: "text", label: "Duplicar", run: duplicate },
-        { kind: "text", label: "Eliminar", name: "danger", run: removeSelected },
-      );
-    }
+    if (out.length) out.push({ kind: "sep" });
+    if (oneGroup(sel)) out.push({ kind: "text", label: "Desagrupar", key: "Ctrl Mayús G", run: ungroup });
+    else if (sel.length > 1) out.push({ kind: "text", label: "Agrupar", key: "Ctrl G", run: group });
+    // Con un texto a medias, primero se da por terminado.
+    const then = (run: () => void) => () => { finishEdit(); run(); };
+    out.push(
+      { kind: "text", label: "Al frente", run: then(() => reorder(true)) },
+      { kind: "text", label: "Al fondo", run: then(() => reorder(false)) },
+      { kind: "text", label: "Duplicar", run: then(duplicate) },
+      { kind: "text", label: "Eliminar", name: "danger", run: then(removeSelected) },
+    );
   } else if (tool === "note") {
     notes = true;
     colors(NOTE_COLORS, style.note, (v) => (style.note = v));
@@ -193,18 +209,20 @@ function options(): void {
     colors(INK_COLORS, style.ink, (v) => (style.ink = v));
     widths(WIDTHS, style.width, (v) => (style.width = v));
   }
-  if (tool === "text") lettersButton(out);
-  // Con un texto a medias solo se ofrecen las casillas y la letra: lo demás, al terminar de escribir.
-  const now = editing && store.items.find((i) => i.id === editing!.id);
-  if (now) out.length = 0;
-  if (now && now.type === "note") out.push({
-    kind: "text", label: "Casillas", name: "tasks", on: tasks.hasTasks(now.text),
-    run: () => edit(tasks.toggleRange(editor.text, editor.start, editor.end)),
-  });
-  if (now) lettersButton(out);
+  // La letra acompaña a los colores siempre que haya texto que cambiar o se vaya a escribir.
+  const written = editing || lettered().some((i) => textIn(i).trim()) || (tool === "text" && !sel.length);
   showOptions(out, notes);
-  showLook((lettering || (now && editor.partial)) && out.length ? lookNow() : null, FONTS, (change) => restyle(() => change), stepSize);
+  showLook(written ? lookNow() : null, FONTS, { set: (change) => restyle(() => change), step: stepSize, leave: leaveSize });
 }
+
+/** Devuelve el teclado a lo que se estaba haciendo después de escribir un tamaño. */
+function leaveSize(back: boolean, to: EventTarget | null): void {
+  if (back) { if (editing) editor.focus(); else canvas.focus(); }
+  else if (editing && to !== editor.el) finishEdit();
+  refresh();
+}
+// Un botón del panel vale también con el tamaño a medias: antes se aplica lo escrito.
+$("panel").addEventListener("click", (e) => { if (document.activeElement?.id === "size" && (e.target as Element).id !== "size") leaveSize(true, null); }, true);
 
 // ---------- Letra ----------
 
@@ -212,12 +230,6 @@ function options(): void {
 type Lettered = Exclude<Item, { type: "stroke" | "image" }>;
 const lettered = (): Lettered[] => store.items.filter((i): i is Lettered =>
   (editing ? i.id === editing.id : selection.has(i.id)) && ("text" in i || (i.type === "connector" && !!i.label)));
-
-function lettersButton(out: Option[]): void {
-  if (!lettered().length && tool !== "text") return;
-  if (out.length) out.push({ kind: "sep" });
-  out.push({ kind: "text", label: "Letra", name: "letters", on: lettering, run: () => { lettering = !lettering; refresh(); } });
-}
 
 /** Letra con la que se ve un objeto, que puede ser menor que la pedida si no cabe. */
 const sizeOf = (i: Lettered): number => (i.type === "text" ? i.size : i.type === "connector" ? i.look?.size ?? LABEL_SIZE : fitText(i).size);
@@ -298,6 +310,7 @@ function ungroup(): void {
 }
 
 function reorder(front: boolean): void {
+  if (!selection.size) return;
   const sel = picked(), rest = store.items.filter((i) => !selection.has(i.id));
   store.commit(front ? [...rest, ...sel] : [...sel, ...rest]);
 }
@@ -423,6 +436,12 @@ function startEdit(id: string, fresh = false): void {
   if (tasks.hasTasks(text)) editor.select(text.length, text.length);
   else editor.select(0, text.length);
   refresh();
+  // El panel no debe tapar lo que se escribe.
+  if ("w" in i) {
+    const z = camera.zoom, top = (i.y - camera.y) * z, under = top + i.h * z - (canvas.clientHeight - PANEL);
+    const dy = Math.min(under, top - 72);
+    if (dy > 0) glideTo({ ...camera, y: camera.y + dy / z });
+  }
 }
 
 /** Tono de lo que hay justo debajo del centro de un objeto. */
@@ -492,11 +511,17 @@ function written(typed: number): void {
     return { ...i, text, marks, look } as Item;
   }));
 }
-editor.el.addEventListener("blur", () => finishEdit());
+editor.el.addEventListener("blur", (e) => { if ((e.relatedTarget as Element | null)?.id !== "size") finishEdit(); });
 
-const restyled = (a: Item, b: Item) => JSON.stringify([(a as Lettered).look, (a as Lettered).marks]) !== JSON.stringify([(b as Lettered).look, (b as Lettered).marks]) || (a.type === "text" && b.type === "text" && a.size !== b.size);
+/** Si cambió algo más que el texto: letra, color o grosor. */
+const restyled = (a: Item, b: Item) => {
+  const rest = (i: Item) => JSON.stringify(Object.entries({ ...i, label: undefined, h: 0 }).filter(([, v]) => v !== undefined).sort(([x], [y]) => (x < y ? -1 : 1)));
+  return rest(a) !== rest(b);
+};
 
 function finishEdit(): void {
+  const size = document.activeElement;
+  if (size?.id === "size") (size as HTMLElement).blur();
   if (!editing) return;
   const { id, fresh } = editing;
   editing = null;
@@ -616,20 +641,27 @@ function marqueeSelect(origin: Point, add: boolean): Gesture {
 
 const tolerance = () => 6 / camera.zoom;
 
+/** A qué se uniría un conector en ese punto: al grupo entero o, con Ctrl, solo al objeto. */
+function aimAt(p: Point, single: boolean): Joined | null {
+  const i = topHit(store.items, p, 0, (o) => canConnect(o) || (!!o.group && o.type === "stroke"));
+  if (!i || ((single || !i.group) && !canConnect(i))) return null;
+  return i.group && !single ? { item: i.id, whole: true } : { item: i.id };
+}
+
 /**
  * Arrastra un extremo de conector; `build` crea el tablero con ese extremo. Si estaba unido, `origin`
  * es el punto del que sale: soltarlo en el vacío quita la conexión entera.
  */
-function dragEnd(avoid: End, build: (end: End) => Items, origin: Point | null = null): Gesture {
+function dragEnd(avoid: End, build: (end: End) => Items, origin: Point | null = null, closed = "item" in avoid && !!avoid.whole): Gesture {
   let self = false, loose: Point | null = null;
   return {
-    move(p) {
-      const over = topHit(store.items, p, 0, canConnect);
-      const valid = over && !("item" in avoid && avoid.item === over.id) ? over.id : null;
-      self = !!over && !valid;
+    move(p, e) {
+      const over = aimAt(p, e.ctrlKey), near = !!over && together(avoid, over, lookupIn(store.items));
+      self = !!over && "item" in avoid && (avoid.item === over.item || (closed && near));
+      const valid = self || !over ? null : near ? { item: over.item } : over;
       loose = valid ? null : p;
       target = valid;
-      store.preview(refit(build(valid ? { item: valid } : p)));
+      store.preview(refit(build(valid ?? p)));
     },
     end() {
       target = null;
@@ -663,14 +695,14 @@ function selectDown(p: Point, e: PointerEvent): Gesture {
     const box = union(sel.map((i) => boundsOf(i, lookup)))!;
     const corner = handlesOf(box).findIndex(near);
     if (corner >= 0) return resizeSelection(corner, box);
-    const side = linkDots(sel, camera.zoom).findIndex(near);
-    if (side >= 0) return linkFrom({ item: sel[0].id }, () => sprout(sel[0].id, side));
+    const own = blockOf(sel), side = linkDots(sel, camera.zoom, lookup).findIndex(near);
+    if (own && side >= 0) return linkFrom(own, () => sprout(own, side));
   }
   const grab = e.shiftKey ? null : linkEndAt(p);
   if (grab) {
     const { c, n } = grab, base = store.items, end = n ? c.to : c.from;
     selection = new Set([c.id]);
-    return dragEnd(n ? c.from : c.to, (to) => base.map((i) => (i === c ? { ...c, axis: undefined, [n ? "to" : "from"]: to } : i)),
+    return dragEnd(n ? c.from : c.to, (to) => base.map((i) => (i === c ? inner({ ...c, axis: undefined, [n ? "to" : "from"]: to }, lookup) : i)),
       "item" in end ? resolveConnector(c, lookup)[n] : null);
   }
   const hit = topHit(store.items, p, tolerance());
@@ -759,16 +791,17 @@ function drawShape(origin: Point, shape: "rect" | "ellipse"): Gesture {
   };
 }
 
-function drawConnector(p: Point): Gesture {
-  const start = topHit(store.items, p, 0, canConnect);
-  return linkFrom(start ? { item: start.id } : p);
+function drawConnector(p: Point, single: boolean): Gesture {
+  // Con la herramienta también se puede unir un objeto con otro de su mismo grupo.
+  return linkFrom(aimAt(p, single) ?? p, undefined, false);
 }
 
-function linkFrom(from: End, click?: () => void): Gesture {
+function linkFrom(from: End, click?: () => void, closed?: boolean): Gesture {
+  const lookup = lookupIn(store.items);
   const base = store.items, id = newId(), before = selection;
   let start: Point | null = null, moved = !click;
   selection = new Set([id]);
-  const g = dragEnd(from, (to) => [...base, { id, type: "connector", from, to, color: style.link, width: style.linkWidth }]);
+  const g = dragEnd(from, (to) => [...base, inner({ id, type: "connector", from, to, color: style.link, width: style.linkWidth }, lookup)], null, closed);
   return {
     move(p, e) {
       start ??= p;
@@ -783,51 +816,51 @@ function linkFrom(from: End, click?: () => void): Gesture {
   };
 }
 
-/** Crea una nota unida a un objeto por uno de sus lados y la deja lista para escribir. */
-function sprout(parent: string, side: number): void {
-  const from = store.items.find((i) => i.id === parent);
-  if (!from || !canConnect(from)) return;
-  const lookup = lookupIn(store.items);
+/** Crea una nota unida a un objeto o grupo por uno de sus lados y la deja lista para escribir. */
+function sprout(parent: Joined, side: number): void {
+  const lookup = lookupIn(store.items), from = parent.whole ? undefined : lookup(parent.item), box = endBox(parent, lookup);
+  if (!lookup(parent.item)) return;
   const taken = store.items.filter((i) => i.type !== "connector").map((i) => boundsOf(i, lookup));
-  const like = from.type === "note" ? from : { w: NOTE_SIZE, h: NOTE_SIZE, color: style.note };
-  const spot = freeSpot(from, side, like.w, like.h, taken), id = newId();
+  const like = from?.type === "note" ? from : { w: NOTE_SIZE, h: NOTE_SIZE, color: style.note };
+  const spot = freeSpot(box, side, like.w, like.h, taken), id = newId();
   store.preview([...store.items,
-    { id, type: "note", ...spot, color: like.color, text: "", look: from.type === "note" ? from.look : undefined },
-    { id: newId(), type: "connector", from: { item: parent }, to: { item: id }, color: style.link, width: style.linkWidth, axis: side % 2 ? "x" : "y" }]);
+    { id, type: "note", ...spot, color: like.color, text: "", look: from?.type === "note" ? from.look : undefined },
+    { id: newId(), type: "connector", from: parent, to: { item: id }, color: style.link, width: style.linkWidth, axis: side % 2 ? "x" : "y" }]);
   tool = "select";
   startEdit(id, true);
   reveal(spot);
 }
 
-/** Unión por la que cuelga un objeto y lado de su padre del que sale. */
-function parentOf(id: string): { id: string; side: number } | null {
+/** Unión por la que cuelga un objeto o grupo y lado de su padre del que sale. */
+function parentOf(own: Joined): { from: Joined; side: number } | null {
   const lookup = lookupIn(store.items);
   for (const c of store.items) {
-    if (c.type !== "connector" || !("item" in c.to) || c.to.item !== id || !("item" in c.from)) continue;
+    if (c.type !== "connector" || !("item" in c.to) || !("item" in c.from) || !c.to.whole !== !own.whole) continue;
+    if (c.to.item !== own.item && !(own.whole && together(c.to, own, lookup))) continue;
     const [a, b] = curveOf(c, lookup);
     // La curva sale recta del lado: el primer tramo dice cuál es.
-    return { id: c.from.item, side: b.x !== a.x ? (b.x > a.x ? 1 : 3) : b.y > a.y ? 2 : 0 };
+    return { from: c.from, side: b.x !== a.x ? (b.x > a.x ? 1 : 3) : b.y > a.y ? 2 : 0 };
   }
   return null;
 }
 
 /** Tab sigue la rama con una nota unida; Mayús Tab crea otra al lado, unida al mismo objeto. */
 function branch(sibling: boolean): void {
-  const id = editing?.id ?? [...selection][0];
-  const text = store.items.find((i) => i.id === id);
+  const own = editing ? { item: editing.id } : blockOf(picked());
+  const text = store.items.find((i) => i.id === own?.item);
   // Una nota vacía todavía no tiene nada de lo que tirar.
-  if (!id || (editing && text && "text" in text && !text.text.trim())) return;
+  if (!own || (editing && text && "text" in text && !text.text.trim())) return;
   finishEdit();
-  const up = parentOf(id);
-  if (!sibling) sprout(id, up?.side ?? 1);
-  else if (up) sprout(up.id, up.side);
+  const up = parentOf(own);
+  if (!sibling) sprout(own, up?.side ?? 1);
+  else if (up) sprout(up.from, up.side);
 }
 
 /** Mueve la cámara lo justo para que se vea una zona, sin que la tapen las barras. */
 function reveal(b: Box): void {
   const z = camera.zoom, x = (b.x - camera.x) * z, y = (b.y - camera.y) * z;
   const shift = (from: number, to: number, min: number, max: number) => (from < min ? from - min : to > max ? Math.min(to - max, from - min) : 0);
-  const dx = shift(x, x + b.w * z, 40, visible() - 40), dy = shift(y, y + b.h * z, 90, canvas.clientHeight - 150);
+  const dx = shift(x, x + b.w * z, 40, visible() - 40), dy = shift(y, y + b.h * z, 90, canvas.clientHeight - PANEL);
   if (dx || dy) glideTo({ zoom: z, x: camera.x + dx / z, y: camera.y + dy / z });
 }
 
@@ -856,7 +889,7 @@ function begin(p: Point, e: PointerEvent): Gesture | null {
     case "pen": case "marker": return drawStroke(p, tool);
     case "eraser": return erase(p);
     case "rect": case "ellipse": return drawShape(p, tool);
-    case "connector": return drawConnector(p);
+    case "connector": return drawConnector(p, e.ctrlKey);
     case "hand": return pan(e);
   }
 }
@@ -886,7 +919,7 @@ function linkEndAt(p: Point): { c: Connector; n: number } | null {
   if (!found) return null;
   const end = found.n ? found.c.to : found.c.from;
   const top = topHit(store.items, p, tolerance());
-  return !top || top.type === "connector" || ("item" in end && top.id === end.item) ? found : null;
+  return !top || top.type === "connector" || ("item" in end && (top.id === end.item || (end.whole && together(end, { item: top.id }, lookup)))) ? found : null;
 }
 function hoverAt(p: Point): string | null {
   if (tool !== "select" || spaceDown || editing) return null;
@@ -896,7 +929,7 @@ function hoverAt(p: Point): string | null {
   return hit?.type === "connector" ? hit.id : null;
 }
 function cursorAt(p: Point): string {
-  if (!editing && linkDots(picked(), camera.zoom).some((q) => Math.hypot(q.x - p.x, q.y - p.y) <= 10 / camera.zoom)) return "crosshair";
+  if (!editing && linkDots(picked(), camera.zoom, lookupIn(store.items)).some((q) => Math.hypot(q.x - p.x, q.y - p.y) <= 10 / camera.zoom)) return "crosshair";
   return linkEndAt(p) ? "grab" : onBox(p) ? "pointer" : "default";
 }
 function onBox(p: Point): boolean {
@@ -915,8 +948,8 @@ canvas.addEventListener("pointermove", (e) => {
   }
   if (tool === "connector") {
     // Marca de qué objeto saldría la unión.
-    const over = topHit(store.items, p, 0, canConnect)?.id ?? null;
-    if (over !== target) { target = over; redraw(); }
+    const over = aimAt(p, e.ctrlKey);
+    if (over?.item !== target?.item || over?.whole !== target?.whole) { target = over; redraw(); }
   }
 });
 function endGesture(cancel: boolean): void {
@@ -1055,10 +1088,55 @@ const contents = (items: Items, assets: Assets) => serialize(items, assets, came
 const SAVE_EVERY = 800, RETRY = 5000;
 let notes: files.Note[] = [];
 let trash: files.Note[] = [];
+let folders: files.Folder[] = [];
+/** Carpetas plegadas. Es cosa de esta ventana, no de las notas. */
+const closed = new Set<string>(readList("carpetas"));
 let inTrash = false;
 let current: string | null = null;
 let saveTimer = 0;
 let failed = false;
+
+function readList(key: string): string[] {
+  try {
+    const list: unknown = JSON.parse(localStorage.getItem(key) ?? "[]");
+    return Array.isArray(list) ? list.filter((v) => typeof v === "string") : [];
+  } catch { return []; }
+}
+function fold(id: string, shut = !closed.has(id)): void {
+  if (shut) closed.add(id); else closed.delete(id);
+  localStorage.setItem("carpetas", JSON.stringify([...closed].filter((c) => folders.some((f) => f.id === c))));
+}
+
+async function moveNote(id: string, folder: string | null): Promise<void> {
+  if ((notes.find((n) => n.id === id)?.folder ?? null) !== folder) put(await files.setFolder(id, folder));
+  refresh();
+}
+/** Crea una carpeta, con una nota dentro si se pide, y deja el nombre listo para escribir. */
+async function newFolder(note?: string): Promise<void> {
+  const folder = await files.createFolder(t("Nueva carpeta"));
+  folders = [...folders, folder];
+  search.value = "";
+  if (note) put(await files.setFolder(note, folder.id));
+  refresh();
+  nameFolder(folder.id);
+}
+async function removeFolder(id: string): Promise<void> {
+  const folder = folders.find((f) => f.id === id);
+  if (!folder) return;
+  const inside = notes.filter((n) => n.folder === id).map((n) => n.id);
+  await files.deleteFolder(id);
+  folders = folders.filter((f) => f.id !== id);
+  const out = (n: files.Note) => (n.folder === id ? { ...n, folder: null } : n);
+  notes = notes.map(out);
+  trash = trash.map(out);
+  refresh();
+  toast(t(inside.length ? "Se quitó la carpeta «{carpeta}». Sus notas siguen en la lista." : "Se quitó la carpeta «{carpeta}»", { carpeta: folder.name }), { label: t("Deshacer"), run: () => inTurn(async () => {
+    const again = await files.createFolder(folder.name);
+    folders = [...folders, again];
+    for (const n of inside) if (notes.some((o) => o.id === n)) put(await files.setFolder(n, again.id));
+    refresh();
+  }) });
+}
 
 function put(note: files.Note): void {
   notes = [...notes.filter((n) => n.id !== note.id), note];
@@ -1181,10 +1259,11 @@ function step(by: number): void {
   visit(to.note, to.item);
 }
 
-async function addNote(board: ReturnType<typeof parseBoard> = empty(), name: string | null = null): Promise<void> {
+async function addNote(board: ReturnType<typeof parseBoard> = empty(), name: string | null = null, folder: string | null = null): Promise<void> {
   await flush();
   const note = await files.createNote(serialize(board.items, board.assets, board.camera), name);
-  put(note);
+  put(folder ? await files.setFolder(note.id, folder) : note);
+  if (folder) fold(folder, false);
   search.value = "";
   inTrash = false;
   await flush();
@@ -1283,6 +1362,7 @@ async function startTour(): Promise<void> {
 
 const commands: Record<string, () => void> = {
   new: () => { sideDone(); inTurn(() => addNote()); },
+  "new-folder": () => inTurn(() => newFolder()),
   import: () => inTurn(importNote),
   export: () => inTurn(exportNote),
   "export-image": () => inTurn(exportImage),
@@ -1312,7 +1392,7 @@ const commands: Record<string, () => void> = {
   "first-pen": () => setTool("pen"),
   "first-image": () => pickTool("image"),
 };
-for (const b of document.querySelectorAll<HTMLElement>("[data-cmd]")) b.onclick = () => { b.closest<HTMLElement>("[popover]")?.hidePopover(); commands[b.dataset.cmd!](); if (!editing && !b.dataset.cmd!.endsWith("trash")) canvas.focus(); };
+for (const b of document.querySelectorAll<HTMLElement>("[data-cmd]")) b.onclick = () => { b.closest<HTMLElement>("[popover]")?.hidePopover(); commands[b.dataset.cmd!](); if (!editing && !/trash$|folder$/.test(b.dataset.cmd!)) canvas.focus(); };
 
 function pickTool(id: Tool | "image"): void {
   if (id === "image") { finishEdit(); imageInput.click(); }
@@ -1357,7 +1437,7 @@ addEventListener("keydown", (e) => {
   if (e.key === "F1") { e.preventDefault(); if (!e.repeat) commands.tour(); return; }
   // Tab solo es del tablero cuando hay un objeto elegido; si no, recorre los botones como siempre.
   const onBoard = e.target === canvas || e.target === editor.el || e.target === document.body;
-  if (e.key === "Tab" && !ctrl && !e.altKey && !gesture && onBoard && (editing || (tool === "select" && selection.size === 1 && canConnect(picked()[0])))) {
+  if (e.key === "Tab" && !ctrl && !e.altKey && !gesture && onBoard && (editing || (tool === "select" && blockOf(picked())))) {
     e.preventDefault();
     if (!e.repeat) branch(e.shiftKey);
     return;
@@ -1562,6 +1642,7 @@ async function start(): Promise<void> {
     const lib = await files.loadLibrary();
     notes = lib.notes;
     trash = lib.trash;
+    folders = lib.folders;
     await openAny([...new Set([lib.active, ...recent()])].filter((id) => notes.some((n) => n.id === id)) as string[]);
   } catch (e) {
     toast(t("No se pudieron abrir tus notas: {error}", { error: message(e) }));

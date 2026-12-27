@@ -1,11 +1,49 @@
-import type { Box, Camera, Connector, End, Item, Items, Point } from "./model";
+import type { Box, Camera, Connector, End, Item, Items, Joined, Point } from "./model";
 
-export type Lookup = (id: string) => Item | undefined;
+type Group = { box: Box; ids: string[] };
+export type Lookup = ((id: string) => Item | undefined) & { group?: (id: string) => Group | undefined };
 
 export const lookupIn = (items: Items): Lookup => {
   const map = new Map(items.map((i) => [i.id, i]));
-  return (id) => map.get(id);
+  const find: Lookup = (id) => map.get(id);
+  let groups: Map<string, Group> | null = null;
+  find.group = (id) => {
+    if (!groups) {
+      const members = new Map<string, Item[]>();
+      // Las uniones no cuentan: su sitio puede depender del propio grupo.
+      for (const i of items) if (i.group && i.type !== "connector") members.set(i.group, [...(members.get(i.group) ?? []), i]);
+      groups = new Map([...members].map(([g, list]) => [g, { box: union(list.map((i) => boundsOf(i, find)))!, ids: list.map((i) => i.id) }]));
+    }
+    return groups.get(id);
+  };
+  return find;
 };
+
+/** Caja de la que sale una unión: la del objeto, la del grupo entero o un punto sin tamaño. */
+export function endBox(e: End, lookup: Lookup): Box {
+  if (!("item" in e)) return { ...e, w: 0, h: 0 };
+  const i = lookup(e.item);
+  if (!i || i.type === "connector") return { x: 0, y: 0, w: 0, h: 0 };
+  return (e.whole && i.group && lookup.group?.(i.group)?.box) || boundsOf(i, lookup);
+}
+
+/** Lo elegido, si se puede unir como una sola cosa: un objeto o un grupo. */
+export function blockOf(picked: Items): Joined | null {
+  const [first] = picked;
+  if (picked.length === 1) return canConnect(first) ? { item: first.id } : null;
+  if (!first?.group || picked.some((i) => i.group !== first.group)) return null;
+  const own = picked.find(canConnect) ?? picked.find((i) => i.type !== "connector");
+  return own ? { item: own.id, whole: true } : null;
+}
+
+/** Si los dos extremos están en el mismo grupo. */
+export function together(a: End, b: End, lookup: Lookup): boolean {
+  const group = "item" in a ? lookup(a.item)?.group : undefined;
+  return !!group && "item" in b && lookup(b.item)?.group === group;
+}
+const single = (e: End): End => ("item" in e && e.whole ? { item: e.item } : e);
+/** Dentro de un grupo las uniones van de objeto a objeto, no al grupo que las contiene. */
+export const inner = (c: Connector, lookup: Lookup): Connector => (together(c.from, c.to, lookup) ? { ...c, from: single(c.from), to: single(c.to) } : c);
 
 export const canConnect = (i: Item): i is Extract<Item, Box> =>
   i.type !== "stroke" && i.type !== "connector";
@@ -65,13 +103,7 @@ export type Curve = [Point, Point, Point, Point];
 
 /** Sale y llega en perpendicular por los lados que se miran, así que no cruza los objetos que une si están separados. */
 export function curveOf(c: Connector, lookup: Lookup): Curve {
-  // Un extremo suelto es una caja sin tamaño.
-  const boxOf = (e: End): Box => {
-    if (!("item" in e)) return { ...e, w: 0, h: 0 };
-    const i = lookup(e.item);
-    return i && canConnect(i) ? i : { x: 0, y: 0, w: 0, h: 0 };
-  };
-  const a = boxOf(c.from), b = boxOf(c.to), ca = center(a), cb = center(b);
+  const a = endBox(c.from, lookup), b = endBox(c.to, lookup), ca = center(a), cb = center(b);
   const gapX = Math.max(b.x - a.x - a.w, a.x - b.x - b.w), gapY = Math.max(b.y - a.y - a.h, a.y - b.y - b.h);
   // Un eje fijado deja de valer si los objetos ya no están separados en esa dirección.
   const wide = c.axis === "x" && gapX > 0 ? true : c.axis === "y" && gapY > 0 ? false : gapX >= gapY;
@@ -194,16 +226,20 @@ export function freeSpot(from: Box, side: number, w: number, h: number, taken: r
   return at(0);
 }
 
-/** Borra objetos; los conectores unidos a ellos quedan sueltos donde estaban. */
+/** Borra objetos; los conectores unidos a ellos quedan sueltos donde estaban, salvo que quede algo de su grupo. */
 export function removeItems(items: Items, ids: ReadonlySet<string>): Items {
   const lookup = lookupIn(items);
   return items.filter((i) => !ids.has(i.id)).map((i) => {
     if (i.type !== "connector") return i;
-    const cutFrom = "item" in i.from && ids.has(i.from.item);
-    const cutTo = "item" in i.to && ids.has(i.to.item);
-    if (!cutFrom && !cutTo) return i;
-    const [a, b] = resolveConnector(i, lookup);
-    return { ...i, from: cutFrom ? a : i.from, to: cutTo ? b : i.to };
+    const cut = (e: End) => "item" in e && ids.has(e.item);
+    if (!cut(i.from) && !cut(i.to)) return i;
+    const ends = resolveConnector(i, lookup);
+    const keep = (e: End, at: Point): End => {
+      if (!("item" in e) || !ids.has(e.item)) return e;
+      const group = lookup(e.item)?.group, rest = e.whole && group && lookup.group?.(group)?.ids.find((o) => !ids.has(o));
+      return rest ? { item: rest, whole: true } : at;
+    };
+    return { ...i, from: keep(i.from, ends[0]), to: keep(i.to, ends[1]) };
   });
 }
 
@@ -216,11 +252,28 @@ export function withGroups(items: Items, ids: ReadonlySet<string>): ReadonlySet<
 /** Junta lo elegido en un grupo, con las uniones que haya entre medias. Los grupos de antes se funden en él. */
 export function groupItems(items: Items, picked: ReadonlySet<string>, group: string): Items {
   const ids = withGroups(items, picked), inside = (e: End) => "item" in e && ids.has(e.item);
-  return items.map((i) => (ids.has(i.id) || (i.type === "connector" && inside(i.from) && inside(i.to)) ? { ...i, group } : i));
+  return items.map((i) => {
+    if (i.type === "connector" && inside(i.from) && inside(i.to)) return { ...i, group, from: single(i.from), to: single(i.to) };
+    return ids.has(i.id) ? { ...i, group } : i;
+  });
 }
 
+/** Suelta los grupos. Lo que estaba unido a uno entero pasa al objeto que quede más cerca. */
 export function ungroupItems(items: Items, ids: ReadonlySet<string>): Items {
-  return items.map((i) => (i.group && ids.has(i.id) ? { ...i, group: undefined } : i));
+  const lookup = lookupIn(items);
+  const away = (p: Point, b: Box) => Math.hypot(Math.max(b.x - p.x, 0, p.x - b.x - b.w), Math.max(b.y - p.y, 0, p.y - b.y - b.h));
+  const loosen = (e: End, at: Point): End => {
+    const group = "item" in e && e.whole && ids.has(e.item) && lookup(e.item)?.group;
+    if (!group) return e;
+    const near = items.filter(canConnect).filter((i) => i.group === group).sort((a, b) => away(at, a) - away(at, b))[0];
+    return near ? { item: near.id } : at;
+  };
+  return items.map((i) => {
+    const free = i.group && ids.has(i.id) ? { ...i, group: undefined } : i;
+    if (free.type !== "connector") return free;
+    const [a, b] = resolveConnector(free, lookup), from = loosen(free.from, a), to = loosen(free.to, b);
+    return from === free.from && to === free.to ? free : { ...free, from, to };
+  });
 }
 
 /** Copia objetos con ids nuevos, conservando las uniones entre los copiados. */
@@ -235,8 +288,8 @@ export function cloneItems(picked: Items, all: Items, dx: number, dy: number, id
     if (i.type !== "connector") return { ...translate(i, dx, dy), id: ids.get(i.id)!, group };
     const ends = resolveConnector(i, lookup);
     const copy = (e: End, at: Point): End => {
-      const inside = "item" in e ? ids.get(e.item) : undefined;
-      return inside ? { item: inside } : { x: at.x + dx, y: at.y + dy };
+      const inside = "item" in e ? ids.get(e.item) : undefined, whole = "item" in e && e.whole && groups.has(lookup(e.item)?.group ?? "");
+      return inside ? { item: inside, ...(whole && { whole }) } : { x: at.x + dx, y: at.y + dy };
     };
     return { ...i, id: ids.get(i.id)!, group, from: copy(i.from, ends[0]), to: copy(i.to, ends[1]) };
   });

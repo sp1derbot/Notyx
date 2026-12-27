@@ -25,12 +25,24 @@ pub struct Note {
     /// Siempre arriba en la lista.
     #[serde(default)]
     pub pinned: bool,
+    /// Carpeta en la que está, o ninguna.
+    #[serde(default)]
+    pub folder: Option<String>,
+}
+
+/// Carpeta de la lista. Solo ordena: los archivos de las notas no se mueven.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct Folder {
+    pub id: String,
+    pub name: String,
 }
 
 #[derive(Serialize, Deserialize, Default)]
 struct Index {
     active: Option<String>,
     notes: Vec<Note>,
+    #[serde(default)]
+    folders: Vec<Folder>,
 }
 
 /// Lo que dura una nota en la papelera: 30 días.
@@ -113,6 +125,10 @@ impl Library {
             }
             path.exists()
         });
+        let Index { notes, folders, .. } = &mut lib.index;
+        for n in notes {
+            n.folder.take_if(|id| !folders.iter().any(|f| f.id == *id));
+        }
         for entry in fs::read_dir(&dir)? {
             let entry = entry?;
             let path = entry.path();
@@ -131,7 +147,7 @@ impl Library {
                 .map(|d| d.as_millis() as u64)
                 .unwrap_or_else(now);
             let name = "Recovered note".into();
-            lib.index.notes.push(Note { id, name, custom: false, edited, deleted: false, deleted_at: 0, pinned: false });
+            lib.index.notes.push(Note { id, name, custom: false, edited, deleted: false, deleted_at: 0, pinned: false, folder: None });
         }
         lib.write_index()?;
         Ok(lib)
@@ -160,6 +176,58 @@ impl Library {
 
     pub fn trash(&self) -> Vec<Note> {
         self.index.notes.iter().filter(|n| n.deleted).cloned().collect()
+    }
+
+    pub fn folders(&self) -> Vec<Folder> {
+        self.index.folders.clone()
+    }
+
+    fn find_folder(&mut self, id: &str) -> io::Result<&mut Folder> {
+        let gone = || io::Error::new(io::ErrorKind::NotFound, "La carpeta ya no existe.");
+        self.index.folders.iter_mut().find(|f| f.id == id).ok_or_else(gone)
+    }
+
+    pub fn create_folder(&mut self, name: String) -> io::Result<Folder> {
+        let mut stamp = now();
+        while self.index.folders.iter().any(|f| f.id == format!("{stamp:x}")) {
+            stamp += 1;
+        }
+        let folder = Folder { id: format!("{stamp:x}"), name };
+        self.index.folders.push(folder.clone());
+        if let Err(e) = self.write_index() {
+            self.index.folders.pop();
+            return Err(e);
+        }
+        Ok(folder)
+    }
+
+    pub fn rename_folder(&mut self, id: &str, name: String) -> io::Result<Folder> {
+        let folder = self.find_folder(id)?;
+        let before = std::mem::replace(&mut folder.name, name);
+        let after = folder.clone();
+        if let Err(e) = self.write_index() {
+            self.find_folder(id)?.name = before;
+            return Err(e);
+        }
+        Ok(after)
+    }
+
+    /// Quita la carpeta. Sus notas se conservan, sueltas en la lista.
+    pub fn delete_folder(&mut self, id: &str) -> io::Result<()> {
+        self.find_folder(id)?;
+        let before = (self.index.folders.clone(), self.index.notes.clone());
+        self.index.folders.retain(|f| f.id != id);
+        for n in &mut self.index.notes {
+            n.folder.take_if(|f| f == id);
+        }
+        self.write_index().inspect_err(|_| (self.index.folders, self.index.notes) = before)
+    }
+
+    pub fn set_folder(&mut self, id: &str, folder: Option<String>) -> io::Result<Note> {
+        if let Some(f) = &folder {
+            self.find_folder(f)?;
+        }
+        self.change(id, |n| n.folder = folder)
     }
 
     pub fn active(&self) -> Option<String> {
@@ -210,7 +278,7 @@ impl Library {
         let id = format!("{stamp:x}");
         write_atomic(&self.file(&id), contents.as_bytes())?;
         let custom = name.is_some();
-        let note = Note { id: id.clone(), name: name.unwrap_or_default(), custom, edited: now(), deleted: false, deleted_at: 0, pinned: false };
+        let note = Note { id: id.clone(), name: name.unwrap_or_default(), custom, edited: now(), deleted: false, deleted_at: 0, pinned: false, folder: None };
         self.index.notes.push(note.clone());
         self.index.active = Some(id);
         self.write_index()?;
@@ -417,6 +485,27 @@ mod tests {
         lib.set_deleted(&note.id, false).unwrap();
         lib.save(&note.id, "{}", "Texto".into(), true).unwrap();
         assert!(Library::open(dir.path().into()).unwrap().notes()[0].pinned);
+    }
+
+    #[test]
+    fn las_carpetas_guardan_notas_y_al_borrarlas_no_se_pierde_ninguna() {
+        let (_dir, mut lib) = library();
+        let note = lib.create("a", None).unwrap();
+        let old = lib.create("b", None).unwrap();
+        let (home, work) = (lib.create_folder("Casa".into()).unwrap(), lib.create_folder("Trabajo".into()).unwrap());
+        assert_ne!(home.id, work.id);
+        let moved = lib.set_folder(&note.id, Some(home.id.clone())).unwrap();
+        assert_eq!((moved.folder.as_ref(), moved.edited), (Some(&home.id), note.edited));
+        lib.set_folder(&old.id, Some(home.id.clone())).unwrap();
+        lib.set_deleted(&old.id, true).unwrap();
+        lib.rename_folder(&home.id, "Hogar".into()).unwrap();
+        assert!(lib.set_folder(&note.id, Some("otra".into())).is_err() && lib.rename_folder("otra", "x".into()).is_err());
+        let mut lib = reopen(&lib);
+        assert_eq!((lib.folders()[0].name.as_str(), lib.notes()[0].folder.as_ref()), ("Hogar", Some(&home.id)));
+        lib.delete_folder(&home.id).unwrap();
+        let lib = reopen(&lib);
+        assert_eq!((lib.folders(), lib.notes().len(), lib.trash().len()), (vec![work], 1, 1));
+        assert!(lib.notes()[0].folder.is_none() && lib.trash()[0].folder.is_none());
     }
 
     #[test]

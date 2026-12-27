@@ -16,6 +16,12 @@ const EN: Record<string, string> = {
   "{n} de {total}": "{n} of {total}", "Ninguna nota contiene «{texto}»": "No note contains “{texto}”", "La papelera está vacía": "The trash is empty",
   "Restaurar": "Restore", "Borrar para siempre": "Delete forever", "Fijar arriba": "Pin to top", "Dejar de fijar": "Unpin",
   "Cambiar nombre": "Rename", "Eliminar": "Delete", "Nombre de la nota": "Note name",
+  // Carpetas
+  "Nueva carpeta": "New folder", "Nombre de la carpeta": "Folder name", "Nota nueva en esta carpeta": "New note in this folder", "Quitar carpeta": "Remove folder",
+  "Mover a una carpeta": "Move to a folder", "Sin carpeta": "No folder", "Arrastra una nota aquí": "Drag a note here",
+  "Se quitó la carpeta «{carpeta}»": "Folder “{carpeta}” was removed",
+  "Se quitó la carpeta «{carpeta}». Sus notas siguen en la lista.": "Folder “{carpeta}” was removed. Its notes are still in the list.",
+  "La carpeta ya no existe.": "The folder no longer exists.",
   // Barra de arriba
   "Tablero": "Board", "Texto del objeto": "Object text", "Actualizar": "Update", "Tutorial": "Tutorial", "Deshacer": "Undo", "Rehacer": "Redo",
   "Alejar": "Zoom out", "Acercar": "Zoom in", "Volver al 100%": "Back to 100%", "Ver todo": "Fit everything", "Mayús 1": "Shift 1",
@@ -34,7 +40,7 @@ const EN: Record<string, string> = {
   "Casillas": "Checkboxes", "Letra": "Font", "Al frente": "To front", "Al fondo": "To back", "Duplicar": "Duplicate", "Agrupar": "Group", "Desagrupar": "Ungroup", "Ctrl Mayús G": "Ctrl Shift G",
   // Letra
   "Alinear a la izquierda": "Align left", "Centrar": "Center", "Alinear a la derecha": "Align right", "Letra más pequeña": "Smaller text",
-  "Letra más grande": "Larger text", "Varios": "Mixed", "Ajustar la letra al sitio": "Fit text to the space", "Negrita": "Bold", "Cursiva": "Italic",
+  "Letra más grande": "Larger text", "Tamaño de la letra": "Text size", "Varios": "Mixed", "Ajustar la letra al sitio": "Fit text to the space", "Negrita": "Bold", "Cursiva": "Italic",
   "Subrayado": "Underline", "Tachado": "Strikethrough", "Normal": "Normal", "Moderna": "Modern", "Clásica": "Classic", "A mano": "Handwritten", "Máquina": "Typewriter",
   // Tutorial
   "Hecho": "Done", "¿Primera vez en Notyx?": "New to Notyx?",
@@ -55,7 +61,7 @@ const EN: Record<string, string> = {
   "Configuración": "Settings", "Cerrar": "Close", "Color": "Color", "Turquesa": "Turquoise", "Otro color": "Custom color", "Idioma": "Language",
   "Actualizaciones": "Updates", "Versión {version}": "Version {version}", "Buscar actualizaciones": "Check for updates", "Buscando": "Checking",
   "Al día: versión {version}": "Up to date: version {version}", "Hay una versión nueva: {version}": "A new version is available: {version}",
-  "No se pudo comprobar. Revisa tu conexión.": "Could not check. Look at your connection.",
+  "Desarrollado por Sp1derbot": "Developed by Sp1derbot", "No se pudo comprobar. Revisa tu conexión.": "Could not check. Look at your connection.",
   // Avisos
   "No se pudieron guardar los últimos cambios": "The latest changes could not be saved", "Reintentar": "Try again", "Cerrar sin guardar": "Close without saving",
   "Cancelar": "Cancel", "No se podrá recuperar": "This cannot be undone", "Conservar": "Keep",

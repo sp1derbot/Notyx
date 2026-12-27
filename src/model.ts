@@ -3,8 +3,10 @@ import { plain } from "./tasks";
 
 export type Point = { x: number; y: number };
 export type Box = { x: number; y: number; w: number; h: number };
-/** Extremo de un conector: suelto en un punto o unido a un objeto. */
-export type End = Point | { item: string };
+/** Extremo unido a un objeto o, con `whole`, a todo su grupo. */
+export type Joined = { item: string; whole?: boolean };
+/** Extremo de un conector: suelto en un punto o unido. */
+export type End = Point | Joined;
 
 /** Aspecto de la letra; lo que falta queda como siempre. `size` es la letra máxima de notas, formas y uniones. */
 export type Look = {
@@ -84,7 +86,7 @@ const look = (v: unknown) => v === undefined || (isObj(v) && (v.font === undefin
   (v.align === undefined || ["left", "center", "right"].includes(v.align as string)));
 const marks = (v: unknown) => v === undefined || (Array.isArray(v) && v.every((m, n) => isObj(m) && Number.isInteger(m.from) && Number.isInteger(m.to) &&
   (m.from as number) >= (n ? (v[n - 1] as Mark).to : 0) && (m.to as number) > (m.from as number) && (m.font === undefined || str(m.font))));
-const end = (v: unknown) => isObj(v) && (str(v.item) || (num(v.x) && num(v.y)));
+const end = (v: unknown) => isObj(v) && ((str(v.item) && (v.whole === undefined || typeof v.whole === "boolean")) || (num(v.x) && num(v.y)));
 
 function validItem(o: unknown): o is Item {
   if (!isObj(o) || !str(o.id) || !look(o.look) || !marks(o.marks) || !(o.group === undefined || str(o.group))) return false;

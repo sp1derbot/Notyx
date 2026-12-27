@@ -3,7 +3,7 @@ mod update;
 
 use serde::Serialize;
 use std::sync::Mutex;
-use storage::{Library, Note};
+use storage::{Folder, Library, Note};
 use tauri::{ipc::{InvokeBody, Request}, AppHandle, Manager, State, WebviewWindow};
 use tauri_plugin_dialog::DialogExt;
 
@@ -23,6 +23,7 @@ impl Notes {
 struct Loaded {
     notes: Vec<Note>,
     trash: Vec<Note>,
+    folders: Vec<Folder>,
     active: Option<String>,
 }
 
@@ -42,7 +43,7 @@ fn load_library(app: AppHandle, notes: State<Notes>) -> Result<Loaded, String> {
         *guard = Some(lib);
     }
     let lib = guard.as_ref().unwrap();
-    Ok(Loaded { notes: lib.notes(), trash: lib.trash(), active: lib.active() })
+    Ok(Loaded { notes: lib.notes(), trash: lib.trash(), folders: lib.folders(), active: lib.active() })
 }
 
 #[tauri::command(async)]
@@ -84,6 +85,26 @@ fn set_note_deleted(notes: State<Notes>, id: String, deleted: bool) -> Result<No
 #[tauri::command(async)]
 fn purge_note(notes: State<Notes>, id: String) -> Result<(), String> {
     notes.with(|l| l.purge(&id))
+}
+
+#[tauri::command(async)]
+fn create_folder(notes: State<Notes>, name: String) -> Result<Folder, String> {
+    notes.with(|l| l.create_folder(name))
+}
+
+#[tauri::command(async)]
+fn rename_folder(notes: State<Notes>, id: String, name: String) -> Result<Folder, String> {
+    notes.with(|l| l.rename_folder(&id, name))
+}
+
+#[tauri::command(async)]
+fn delete_folder(notes: State<Notes>, id: String) -> Result<(), String> {
+    notes.with(|l| l.delete_folder(&id))
+}
+
+#[tauri::command(async)]
+fn set_note_folder(notes: State<Notes>, id: String, folder: Option<String>) -> Result<Note, String> {
+    notes.with(|l| l.set_folder(&id, folder))
 }
 
 #[tauri::command(async)]
@@ -163,6 +184,10 @@ pub fn run() {
             set_note_deleted,
             set_note_pinned,
             purge_note,
+            create_folder,
+            rename_folder,
+            delete_folder,
+            set_note_folder,
             set_active_note,
             import_file,
             export_file,

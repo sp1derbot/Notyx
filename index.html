@@ -13,11 +13,15 @@
         <button data-cmd="new" class="main" data-tip="Nueva nota" data-key="Ctrl N"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Nueva nota</button>
         <button data-cmd="side" class="icon" data-tip="Ocultar la lista" data-key="Ctrl B" aria-label="Ocultar la lista"><svg viewBox="0 0 24 24"><path d="M12 6l-6 6 6 6M19 6l-6 6 6 6"/></svg></button>
       </header>
+      <div id="search-row">
       <label id="search-box">
         <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
         <input id="search" type="search" placeholder="Buscar en tus notas" aria-label="Buscar en tus notas" autocomplete="off" spellcheck="false" />
       </label>
+      <button data-cmd="new-folder" data-tip="Nueva carpeta" aria-label="Nueva carpeta"><svg viewBox="0 0 24 24"><path d="M3 18V6a2 2 0 0 1 2-2h4l2.5 3H19a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM12 10.5v6M9 13.5h6"/></svg></button>
+      </div>
       <ul id="notes"></ul>
+      <div id="folder-menu" popover aria-label="Mover a una carpeta"></div>
       <div id="no-match" role="status" hidden><p></p><button data-cmd="clear-search">Borrar la búsqueda</button></div>
       <button id="trash-open" data-cmd="trash"><svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>Papelera<span id="trash-count"></span></button>
       <div id="trash-end">
@@ -83,8 +87,10 @@
         </footer>
       </section>
 
-      <div id="look" role="toolbar" aria-label="Letra" hidden></div>
-      <div id="options" role="toolbar" aria-label="Opciones" hidden></div>
+      <div id="panel" role="toolbar" aria-label="Opciones" hidden>
+        <div id="look" role="group" aria-label="Letra" hidden></div>
+        <div id="options"></div>
+      </div>
       <nav id="tools" aria-label="Herramientas"></nav>
     </main>
 
@@ -116,6 +122,7 @@
       <section>
         <h3>Actualizaciones</h3>
         <div class="version"><p id="version-state" role="status"></p><button id="version-check"></button></div>
+        <p class="credit">Desarrollado por Sp1derbot</p>
       </section>
     </dialog>
     <dialog id="purge" aria-labelledby="purge-title">

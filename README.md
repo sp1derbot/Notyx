@@ -19,8 +19,8 @@ Open source and made with vibecoding.
 - Connect things with curved lines and label them
 - Build a mind map from the keyboard: `Tab` adds a linked note, `Shift Tab` a sibling
 - Change the font, size, style and alignment of any text, or format just the words you select
-- Group objects so they move together
-- Keep as many boards as you like, pin the important ones and search inside all of them
+- Group objects so they move together, and connect whole groups
+- Keep as many boards as you like, sort them into folders, pin the important ones and search inside all of them
 - Choose the interface color and the language, English or Spanish
 - Export a board as a PNG image, or as a `.notyx` file you can import again
 

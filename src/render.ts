@@ -1,5 +1,5 @@
-import { boundsOf, canConnect, curveOf, intersects, labelBox, lookupIn, resolveConnector, sidesOf, union, type Lookup } from "./geometry";
-import { TEXT_LINE, type Assets, type Box, type Camera, type Connector, type Item, type Items, type Label, type Look, type Point, type Stroke } from "./model";
+import { blockOf, boundsOf, curveOf, endBox, intersects, labelBox, lookupIn, resolveConnector, sidesOf, union, type Lookup } from "./geometry";
+import { TEXT_LINE, type Assets, type Box, type Camera, type Connector, type Item, type Items, type Joined, type Label, type Look, type Point, type Stroke } from "./model";
 import type { Guide } from "./align";
 import { runs, type Marks } from "./marks";
 import { hasTasks, isDone, isTask, OPEN, plain } from "./tasks";
@@ -25,7 +25,7 @@ export type Overlay = {
   camera: Camera;
   selection: ReadonlySet<string>;
   marquee: Box | null;
-  target: string | null;
+  target: Joined | null;
   /** Líneas que muestran con qué se alinea lo que se mueve. */
   guides?: readonly Guide[];
   editing: string | null;
@@ -148,10 +148,10 @@ export const handlesOf = (b: Box): Point[] => [
 /** Las uniones se ven algo más gruesas que un trazo del mismo grosor, también las ya guardadas. */
 const linkWidth = (c: Connector) => c.width + 1.5;
 
-/** Puntos del objeto elegido: un clic crea una nota unida y arrastrar lo une con otro. */
-export function linkDots(picked: Items, zoom: number): Point[] {
-  const i = picked[0];
-  return picked.length === 1 && canConnect(i) && Math.min(i.w, i.h) * zoom >= 24 ? sidesOf(i, 22 / zoom) : [];
+/** Puntos del objeto o grupo elegido: un clic crea una nota unida y arrastrar lo une con otro. */
+export function linkDots(picked: Items, zoom: number, lookup: Lookup): Point[] {
+  const own = blockOf(picked), b = own && endBox(own, lookup);
+  return b && Math.min(b.w, b.h) * zoom >= 24 ? sidesOf(b, 22 / zoom) : [];
 }
 
 export class Renderer {
@@ -331,7 +331,11 @@ export class Renderer {
         const pad = linkWidth(i) / 2 + 4;
         const area = { x: box.x - pad, y: box.y - pad, w: box.w + 2 * pad, h: box.h + 2 * pad };
         // Los objetos que une solo los toca con el extremo: ahí conserva el color de la línea.
-        const ends = [i.from, i.to].flatMap((e) => ("item" in e ? [e.item] : []));
+        const ends = [i.from, i.to].flatMap((e) => {
+          if (!("item" in e)) return [];
+          const group = e.whole && lookup(e.item)?.group;
+          return (group && lookup.group?.(group)?.ids) || [e.item];
+        });
         this.over(area, (tone) => this.connector(i, lookup, inkOn(i.color, tone)), ends);
         this.label(i, lookup, o.editing === i.id);
         break;
@@ -483,9 +487,8 @@ export class Renderer {
     const px = 1 / o.camera.zoom;
     ctx.strokeStyle = ACCENT;
     ctx.lineWidth = 1.5 * px;
-    const target = o.target && lookup(o.target);
-    if (target) {
-      const b = boundsOf(target, lookup);
+    if (o.target) {
+      const b = endBox(o.target, lookup);
       ctx.lineWidth = 3 * px;
       this.frame({ x: b.x - 4 * px, y: b.y - 4 * px, w: b.w + 8 * px, h: b.h + 8 * px }, px);
       ctx.lineWidth = 1.5 * px;
@@ -522,7 +525,7 @@ export class Renderer {
       this.handles(handles, px);
       ctx.fillStyle = ACCENT;
       ctx.strokeStyle = BOARD;
-      for (const p of linkDots(picked, o.camera.zoom)) {
+      for (const p of linkDots(picked, o.camera.zoom, lookup)) {
         ctx.beginPath();
         ctx.arc(p.x, p.y, 8 * px, 0, Math.PI * 2);
         ctx.fill();

@@ -1,11 +1,11 @@
 {
-  "version": "0.21.0",
-  "notes": "Groups, and formatting for just part of a text.\n\n- Group objects with `Ctrl G` and ungroup them with `Ctrl Shift G`, or use the buttons in the bar. A group is selected, moved, resized and duplicated as one; `Ctrl` click picks a single object inside it\n- While writing, select a few words and make only those bold, italic, underlined, crossed out or a different font. `Ctrl B`, `Ctrl I` and `Ctrl U` work on the selection too\n- With nothing selected, the style applies to what you type next\n\nDownload `Notyx_0.21.0_x64-setup.exe` below. Windows 10 or 11, 64-bit.",
-  "pub_date": "2026-12-27T12:57:04.427Z",
+  "version": "0.22.0",
+  "notes": "Folders, links for groups, and an easier text panel.\n\n- Keep your notes in folders. Create one with the button next to the search box, then drag notes onto it or use the folder button on each note\n- Connect a whole group with a line, just like any other object: drag from the dots around the group, or drop a connector on it. Hold `Ctrl` to connect a single object inside\n- Font, size, style, colors and order now share one panel, always open while you write or have a text selected\n- Type any text size you want, from 4 to 400\n- Removing a folder never deletes its notes\n\nDownload `Notyx_0.22.0_x64-setup.exe` below. Windows 10 or 11, 64-bit.",
+  "pub_date": "2026-12-27T13:22:53.814Z",
   "platforms": {
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVROEFyUk51WkhpWjZWK2FiYjIwTWJheGc5NmJ1dnExc0hzUStWcUFSNjNTVmFGM1ZTaHpmT2NOM0NZMGRZOVgrclRlbkNPWUJIYXdlVnJjaU9Sa2F5cWwyRTNhc0ZJeXc0PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4Mzc2MjIzCWZpbGU6Tm90eXhfMC4yMS4wX3g2NC1zZXR1cC5leGUJdmVyc2lvbjowLjIxLjAKbG9FS3pDdVgwUTZvbDMwUGdxVVJMQ2RJaC9hWWlESUZseFkwSVZGVFVhV2R0SjFnYzdTT0lGYWJ0WXJ3a1hyQ3UyZWhuTFc4YmZSYUNEWHY5b3cvRGc9PQo=",
-      "url": "https://github.com/sp1derbot/Notyx/raw/main/Notyx_0.21.0_x64-setup.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVROEFyUk51WkhpWjZlay94aWlCQnI5Zkh4aG0xVEVrWGFTbjZFRWxGZFk4VVJZaitoNGhkL0xCWTVjdjMwRU84Q0M4Z3pBNDFtTU1VNkY2WktmLzlHNksycHpQY0I0MVE0PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4Mzc3NzczCWZpbGU6Tm90eXhfMC4yMi4wX3g2NC1zZXR1cC5leGUJdmVyc2lvbjowLjIyLjAKSVIvNlVzZGNYNXhWV3R3THZOa3p6bE10ZFdObzB0R2txT1BkbHkwR3pUNGpyWVNUTzNuQ254OGhyeDJtRUw1bUJ2ODB1c2IzMHVLRGVGajRrb1QyQ1E9PQo=",
+      "url": "https://github.com/sp1derbot/Notyx/raw/main/Notyx_0.22.0_x64-setup.exe"
     }
   }
 }

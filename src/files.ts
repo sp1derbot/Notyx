@@ -2,8 +2,9 @@ import { invoke, isTauri } from "@tauri-apps/api/core";
 import { t } from "./lang";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 
-export type Note = { id: string; name: string; custom: boolean; edited: number; deleted_at: number; pinned: boolean };
-type Loaded = { notes: Note[]; trash: Note[]; active: string | null };
+export type Note = { id: string; name: string; custom: boolean; edited: number; deleted_at: number; pinned: boolean; folder?: string | null };
+export type Folder = { id: string; name: string };
+type Loaded = { notes: Note[]; trash: Note[]; folders: Folder[]; active: string | null };
 
 /** En un navegador normal (desarrollo) las notas viven en memoria y no hay diálogos de archivo. */
 const demo = import.meta.env.DEV && !isTauri() ? (await import("./demo")).demo : null;
@@ -26,6 +27,10 @@ export const createNote = (contents: string, name: string | null) => write<Note>
 export const renameNote = (id: string, name: string) => write<Note>("rename_note", { id, name });
 export const setDeleted = (id: string, deleted: boolean) => write<Note>("set_note_deleted", { id, deleted });
 export const setPinned = (id: string, pinned: boolean) => write<Note>("set_note_pinned", { id, pinned });
+export const setFolder = (id: string, folder: string | null) => write<Note>("set_note_folder", { id, folder });
+export const createFolder = (name: string) => write<Folder>("create_folder", { name });
+export const renameFolder = (id: string, name: string) => write<Folder>("rename_folder", { id, name });
+export const deleteFolder = (id: string) => write<void>("delete_folder", { id });
 export const purgeNote = (id: string) => write<void>("purge_note", { id });
 export const setActive = (id: string) => write<void>("set_active_note", { id });
 export const importFile = () => call<{ name: string; contents: string } | null>("import_file", { kind: t("Nota de Notyx") });

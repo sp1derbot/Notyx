@@ -207,18 +207,38 @@ export function removeItems(items: Items, ids: ReadonlySet<string>): Items {
   });
 }
 
+/** Añade a lo elegido el resto de sus grupos. */
+export function withGroups(items: Items, ids: ReadonlySet<string>): ReadonlySet<string> {
+  const groups = new Set(items.flatMap((i) => (i.group && ids.has(i.id) ? [i.group] : [])));
+  return groups.size ? new Set([...ids, ...items.filter((i) => i.group && groups.has(i.group)).map((i) => i.id)]) : ids;
+}
+
+/** Junta lo elegido en un grupo, con las uniones que haya entre medias. Los grupos de antes se funden en él. */
+export function groupItems(items: Items, picked: ReadonlySet<string>, group: string): Items {
+  const ids = withGroups(items, picked), inside = (e: End) => "item" in e && ids.has(e.item);
+  return items.map((i) => (ids.has(i.id) || (i.type === "connector" && inside(i.from) && inside(i.to)) ? { ...i, group } : i));
+}
+
+export function ungroupItems(items: Items, ids: ReadonlySet<string>): Items {
+  return items.map((i) => (i.group && ids.has(i.id) ? { ...i, group: undefined } : i));
+}
+
 /** Copia objetos con ids nuevos, conservando las uniones entre los copiados. */
 export function cloneItems(picked: Items, all: Items, dx: number, dy: number, id: () => string): Item[] {
   const ids = new Map(picked.map((i) => [i.id, id()]));
   const lookup = lookupIn(all);
-  return picked.map((i) => {
-    if (i.type !== "connector") return { ...translate(i, dx, dy), id: ids.get(i.id)! };
+  // Las copias forman su propio grupo; una sola copia no forma ninguno.
+  const groups = new Map<string, string>();
+  for (const i of picked) if (i.group && !groups.has(i.group) && picked.some((o) => o !== i && o.group === i.group)) groups.set(i.group, id());
+  return picked.map((i): Item => {
+    const group = i.group && groups.get(i.group);
+    if (i.type !== "connector") return { ...translate(i, dx, dy), id: ids.get(i.id)!, group };
     const ends = resolveConnector(i, lookup);
     const copy = (e: End, at: Point): End => {
       const inside = "item" in e ? ids.get(e.item) : undefined;
       return inside ? { item: inside } : { x: at.x + dx, y: at.y + dy };
     };
-    return { ...i, id: ids.get(i.id)!, from: copy(i.from, ends[0]), to: copy(i.to, ends[1]) };
+    return { ...i, id: ids.get(i.id)!, group, from: copy(i.from, ends[0]), to: copy(i.to, ends[1]) };
   });
 }
 

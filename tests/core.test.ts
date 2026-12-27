@@ -93,9 +93,9 @@ describe("archivo", () => {
 describe("texto", () => {
   const m = (t: string) => t.length;
   it("ajusta, parte palabras largas y conserva líneas vacías", () => {
-    expect(wrap("hola que tal", 8, m)).toEqual(["hola que", "tal"]);
-    expect(wrap("abcdefgh", 3, m)).toEqual(["abc", "def", "gh"]);
-    expect(wrap("a\n\nb", 5, m)).toEqual(["a", "", "b"]);
+    expect(wrap("hola que tal", 8, m).map((l) => l.text)).toEqual(["hola que", "tal"]);
+    expect(wrap("abcdefgh", 3, m).map((l) => l.text)).toEqual(["abc", "def", "gh"]);
+    expect(wrap("a\n\nb", 5, m).map((l) => l.text)).toEqual(["a", "", "b"]);
   });
   it("reduce la letra hasta que cabe", () => {
     const r = fit("x".repeat(60), 100, 100, 20, 1.2, (s) => (t) => t.length * s * 0.5);

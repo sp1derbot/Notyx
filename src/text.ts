@@ -1,20 +1,28 @@
-export type Measure = (text: string) => number;
+/** Ancho de un trozo; `from` es dónde empieza en el texto, porque cada tramo puede tener su letra. */
+export type Measure = (text: string, from: number) => number;
+export type Line = { text: string; from: number };
 
 /** Divide en líneas respetando saltos; parte las palabras que no caben. */
-export function wrap(text: string, width: number, measure: Measure): string[] {
-  const out: string[] = [];
+export function wrap(text: string, width: number, measure: Measure): Line[] {
+  const out: Line[] = [];
+  let at = 0;
   for (const para of text.split("\n")) {
-    let line = "";
-    for (const word of para.split(/(?<= )/)) {
-      if (measure((line + word).trimEnd()) <= width) { line += word; continue; }
-      if (line) out.push(line.trimEnd());
+    let line = "", from = at;
+    const push = (end: string) => {
+      out.push({ text: end, from });
+      from += line.length;
       line = "";
+    };
+    for (const word of para.split(/(?<= )/)) {
+      if (measure((line + word).trimEnd(), from) <= width) { line += word; continue; }
+      if (line) push(line.trimEnd());
       for (const ch of word) {
-        if (line && measure((line + ch).trimEnd()) > width) { out.push(line); line = ""; }
+        if (line && measure((line + ch).trimEnd(), from) > width) push(line);
         line += ch;
       }
     }
-    out.push(line.trimEnd());
+    push(line.trimEnd());
+    at += para.length + 1;
   }
   return out;
 }
@@ -23,7 +31,7 @@ export function wrap(text: string, width: number, measure: Measure): string[] {
 export function fit(
   text: string, w: number, h: number, max: number, lineHeight: number,
   measureAt: (size: number) => Measure, min = max / 4,
-): { size: number; lines: string[] } {
+): { size: number; lines: Line[] } {
   let size = max;
   for (;;) {
     const lines = wrap(text, w, measureAt(size));

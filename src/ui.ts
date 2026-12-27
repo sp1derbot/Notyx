@@ -147,7 +147,7 @@ export function buildTools(pick: (id: Tool | "image") => void): void {
   }
 }
 
-export type Option = { kind: "color" | "width" | "text" | "sep"; value?: string | number; show?: string; label?: string; on?: boolean; name?: string; run?: () => void };
+export type Option = { kind: "color" | "width" | "text" | "sep"; value?: string | number; show?: string; label?: string; on?: boolean; name?: string; key?: string; run?: () => void };
 
 export function showOptions(options: Option[], notes: boolean): void {
   const el = $("options");
@@ -162,6 +162,7 @@ export function showOptions(options: Option[], notes: boolean): void {
     if (o.kind === "text") {
       b.textContent = t(o.label!);
       if (o.name) b.className = o.name;
+      if (o.key) { b.dataset.tip = t(o.label!); b.dataset.key = t(o.key); }
     }
     else {
       b.className = o.kind === "color" ? "swatch" : "width";

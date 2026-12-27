@@ -31,7 +31,7 @@ const EN: Record<string, string> = {
   // Opciones
   "Opciones": "Options", "Amarillo": "Yellow", "Naranja": "Orange", "Rosa": "Pink", "Lima": "Lime", "Celeste": "Light blue", "Blanco": "White",
   "Tinta": "Ink", "Azul": "Blue", "Rojo": "Red", "Verde": "Green", "Violeta": "Purple", "Fino": "Thin", "Medio": "Medium", "Grueso": "Thick",
-  "Casillas": "Checkboxes", "Letra": "Font", "Al frente": "To front", "Al fondo": "To back", "Duplicar": "Duplicate",
+  "Casillas": "Checkboxes", "Letra": "Font", "Al frente": "To front", "Al fondo": "To back", "Duplicar": "Duplicate", "Agrupar": "Group", "Desagrupar": "Ungroup", "Ctrl Mayús G": "Ctrl Shift G",
   // Letra
   "Alinear a la izquierda": "Align left", "Centrar": "Center", "Alinear a la derecha": "Align right", "Letra más pequeña": "Smaller text",
   "Letra más grande": "Larger text", "Varios": "Mixed", "Ajustar la letra al sitio": "Fit text to the space", "Negrita": "Bold", "Cursiva": "Italic",

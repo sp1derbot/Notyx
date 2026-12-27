@@ -1,11 +1,11 @@
 {
-  "version": "0.20.0",
-  "notes": "Settings: color and language.\r\n\r\n- Choose the color of the buttons, the selection and the active note: eight presets or any color you like\r\n- Notyx is now in English by default. To use Spanish, open Settings at the top right and choose Español\r\n- Settings also shows the installed version and lets you check for updates\r\n- Notyx looks for updates every six hours while it is open, as well as when it starts\r\n\r\nDownload `Notyx_0.20.0_x64-setup.exe` below. Windows 10 or 11, 64-bit.",
-  "pub_date": "2026-12-27T12:20:46.708Z",
+  "version": "0.21.0",
+  "notes": "Groups, and formatting for just part of a text.\n\n- Group objects with `Ctrl G` and ungroup them with `Ctrl Shift G`, or use the buttons in the bar. A group is selected, moved, resized and duplicated as one; `Ctrl` click picks a single object inside it\n- While writing, select a few words and make only those bold, italic, underlined, crossed out or a different font. `Ctrl B`, `Ctrl I` and `Ctrl U` work on the selection too\n- With nothing selected, the style applies to what you type next\n\nDownload `Notyx_0.21.0_x64-setup.exe` below. Windows 10 or 11, 64-bit.",
+  "pub_date": "2026-12-27T12:57:04.427Z",
   "platforms": {
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVROEFyUk51WkhpWjQxMnVKRWZ3TVNJb3VITy85TUpUSEc1b0FDdnpuZzloeUtJVzVSN2dHa2crdXhYRmsxQWtTVGxtaTVOa05qV29zT3lDVWlZMmNCd25pNmRuY0NIRmcwPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4Mzc0MDQ2CWZpbGU6Tm90eXhfMC4yMC4wX3g2NC1zZXR1cC5leGUJdmVyc2lvbjowLjIwLjAKcUZhRU56WGovSDRYY1pIS3lDNC9QRFZ1bU5kVGdHTndJQ2tLZ3gxYm5uYmJFbzVGRDE3OVlUMTFhOHYrTlR5TzVLTUJmVmI1ekkxd0VYOURXblR2QkE9PQo=",
-      "url": "https://github.com/sp1derbot/Notyx/raw/main/Notyx_0.20.0_x64-setup.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVROEFyUk51WkhpWjZWK2FiYjIwTWJheGc5NmJ1dnExc0hzUStWcUFSNjNTVmFGM1ZTaHpmT2NOM0NZMGRZOVgrclRlbkNPWUJIYXdlVnJjaU9Sa2F5cWwyRTNhc0ZJeXc0PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4Mzc2MjIzCWZpbGU6Tm90eXhfMC4yMS4wX3g2NC1zZXR1cC5leGUJdmVyc2lvbjowLjIxLjAKbG9FS3pDdVgwUTZvbDMwUGdxVVJMQ2RJaC9hWWlESUZseFkwSVZGVFVhV2R0SjFnYzdTT0lGYWJ0WXJ3a1hyQ3UyZWhuTFc4YmZSYUNEWHY5b3cvRGc9PQo=",
+      "url": "https://github.com/sp1derbot/Notyx/raw/main/Notyx_0.21.0_x64-setup.exe"
     }
   }
 }

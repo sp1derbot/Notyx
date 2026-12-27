@@ -3,12 +3,14 @@ import "@fontsource-variable/atkinson-hyperlegible-next/wght-italic.css";
 import "@fontsource-variable/plus-jakarta-sans/wght.css";
 import "./style.css";
 import { smooth } from "./smooth";
-import { between, boundsOf, boxFrom, canConnect, cloneItems, curveOf, freeSpot, hits, intersects, labelBox, lookupIn, removeItems, rescale, resolveConnector, topHit, translate, union } from "./geometry";
+import { between, boundsOf, boxFrom, canConnect, cloneItems, curveOf, freeSpot, groupItems, hits, intersects, labelBox, lookupIn, removeItems, rescale, resolveConnector, topHit, translate, ungroupItems, union, withGroups } from "./geometry";
+import { Editor } from "./editor";
 import { guidesFor, snapBox, snapCorner, type Guide } from "./align";
 import * as files from "./files";
 import { setLang, t, translatePage, type Lang } from "./lang";
 import { version } from "../package.json";
 import { newId, parseBoard, relook, serialize, TEXT_LINE, textIn, titleOf, type Assets, type Box, type Camera, type Connector, type End, type Item, type Items, type Look, type Point } from "./model";
+import { KEYS, realign, shared, without, type Marks } from "./marks";
 import { nameOf, results, showNotes } from "./notes";
 import { familyOf, fitText, FONTS, handlesOf, LABEL_SIZE, labelFor, linkDots, loadFonts, Renderer, taskAt, textArea, textHeight } from "./render";
 import { Store } from "./store";
@@ -21,7 +23,7 @@ import { INK, inkOn, paper, setAccent, surfaceTone, TURQUOISE, type Tone } from 
 import { $, askClose, askPurge, buildTools, calm, EASE, INK_COLORS, MARKER_COLORS, MARKER_WIDTHS, NOTE_COLORS, setupSide, showLook, showOptions, SIZES, setupTips, toast, TOOLS, WIDTHS, type LookState, type Option, type Tool } from "./ui";
 
 const canvas = $<HTMLCanvasElement>("board");
-const editor = $<HTMLTextAreaElement>("editor");
+const editor = new Editor($("editor"), written, () => options());
 const boardName = $<HTMLInputElement>("board-name");
 const search = $<HTMLInputElement>("search");
 const imageInput = $<HTMLInputElement>("image-input");
@@ -167,6 +169,8 @@ function options(): void {
     lettersButton(out);
     if (!editing) {
       if (out.length) out.push({ kind: "sep" });
+      if (oneGroup(sel)) out.push({ kind: "text", label: "Desagrupar", key: "Ctrl Mayús G", run: ungroup });
+      else if (sel.length > 1) out.push({ kind: "text", label: "Agrupar", key: "Ctrl G", run: group });
       out.push(
         { kind: "text", label: "Al frente", run: () => reorder(true) },
         { kind: "text", label: "Al fondo", run: () => reorder(false) },
@@ -195,11 +199,11 @@ function options(): void {
   if (now) out.length = 0;
   if (now && now.type === "note") out.push({
     kind: "text", label: "Casillas", name: "tasks", on: tasks.hasTasks(now.text),
-    run: () => edit(tasks.toggleRange(editor.value, editor.selectionStart, editor.selectionEnd)),
+    run: () => edit(tasks.toggleRange(editor.text, editor.start, editor.end)),
   });
   if (now) lettersButton(out);
   showOptions(out, notes);
-  showLook(lettering && out.length ? lookNow() : null, FONTS, (change) => restyle(() => change), stepSize);
+  showLook((lettering || (now && editor.partial)) && out.length ? lookNow() : null, FONTS, (change) => restyle(() => change), stepSize);
 }
 
 // ---------- Letra ----------
@@ -221,13 +225,14 @@ const sizeOf = (i: Lettered): number => (i.type === "text" ? i.size : i.type ===
 function lookNow(): LookState | null {
   const list = lettered();
   if (!list.length) return tool === "text" ? { look: style.look ?? {}, size: style.size, align: style.look?.align ?? "left", full: false } : null;
-  const all = (k: "bold" | "italic" | "under" | "strike") => list.every((i) => i.look?.[k]);
+  const styles = list.map((i) => (editing ? editor.now() : shared(i.marks, 0, textIn(i).length, i.look)));
+  const all = (k: "bold" | "italic" | "under" | "strike") => styles.every((s) => s[k]);
   const same = <T>(v: T[]) => (v.every((x) => x === v[0]) ? v[0] : null);
   const boxed = list.filter((i) => i.type === "note" || i.type === "shape");
   // Una lista de tareas va siempre a la izquierda y el texto de una unión, centrado en la línea.
   const free = list.every((i) => i.type !== "connector" && !tasks.hasTasks(i.text));
   return {
-    look: { font: same(list.map((i) => i.look?.font ?? "")) ?? "varias", bold: all("bold"), italic: all("italic"), under: all("under"), strike: all("strike") },
+    look: { font: same(styles.map((s) => s.font)) ?? "varias", bold: all("bold"), italic: all("italic"), under: all("under"), strike: all("strike") },
     size: same(list.map((i) => Math.round(sizeOf(i)))),
     auto: boxed.length === list.length ? list.every((i) => !i.look?.size) : undefined,
     align: free ? same(list.map((i) => i.look?.align ?? (i.type === "text" ? "left" : "center"))) : undefined,
@@ -235,9 +240,13 @@ function lookNow(): LookState | null {
   };
 }
 
-/** Cambia la letra de lo que se escribe o de lo elegido; sin nada, la de los próximos textos. */
+/** Cambia la letra de las palabras seleccionadas, del objeto que se escribe o de lo elegido; sin nada, la de los próximos textos. */
 function restyle(change: (i: Lettered | null) => Look): void {
   const list = lettered(), ids = new Set(list.map((i) => i.id));
+  if (editing && !editor.whole) {
+    const own = change(list[0]);
+    if (KEYS.some((k) => k in own)) return editor.mark(own);
+  }
   if (list.every((i) => i.type === "text")) {
     const { size, ...rest } = change(list[0] ?? null);
     if (size) style.size = size;
@@ -246,10 +255,11 @@ function restyle(change: (i: Lettered | null) => Look): void {
   if (!list.length) return refresh();
   const items = refit(store.items.map((i) => {
     if (!ids.has(i.id)) return i;
-    const c = change(i as Lettered);
-    if (i.type !== "text") return { ...i, look: relook((i as Lettered).look, c) } as Item;
-    const { size = i.size, ...rest } = c, look = relook(i.look, rest);
-    return { ...i, size, look, h: textHeight(i.text, i.w, size, look) };
+    const own = i as Lettered, c = change(own), marks = without(own.marks, Object.keys(c));
+    const { size, ...rest } = c, look = relook(own.look, own.type === "text" ? rest : c);
+    if (editing) editor.adopt(look, marks);
+    if (own.type !== "text") return { ...own, look, marks };
+    return { ...own, size: size ?? own.size, look, marks, h: textHeight(own.text, own.w, size ?? own.size, look, marks) };
   }));
   if (editing) { store.preview(items); scheduleSave(); }
   else store.commit(items);
@@ -270,7 +280,21 @@ function makeTasks(sel: Item[]): void {
   // Si unas notas ya tienen casillas y otras no, primero las tienen todas.
   const all = sel.every((i) => "text" in i && tasks.hasTasks(i.text));
   const ids = new Set(sel.filter((i) => "text" in i && i.text.trim() && tasks.hasTasks(i.text) === all).map((i) => i.id));
-  store.commit(store.items.map((i) => (ids.has(i.id) && "text" in i ? { ...i, text: tasks.toggleTasks(i.text) } : i)));
+  store.commit(store.items.map((i) => (ids.has(i.id) && "text" in i ? retext(i, tasks.toggleTasks(i.text)) : i)));
+}
+
+/** Cambia el texto sin descolocar los estilos de sus palabras. */
+const retext = <T extends Item & { text: string; marks?: Marks }>(i: T, text: string): T => ({ ...i, text, marks: realign(i.marks, i.text, text) });
+
+const oneGroup = (sel: Item[]) => sel.length > 1 && !!sel[0].group && sel.every((i) => i.group === sel[0].group);
+function group(): void {
+  if (selection.size < 2 || oneGroup(picked())) return;
+  const id = newId(), items = groupItems(store.items, selection, id);
+  selection = new Set(items.filter((i) => i.group === id).map((i) => i.id));
+  store.commit(items);
+}
+function ungroup(): void {
+  if (picked().some((i) => i.group)) store.commit(ungroupItems(store.items, withGroups(store.items, selection)));
 }
 
 function reorder(front: boolean): void {
@@ -353,7 +377,7 @@ function zoomFit(go: (c: Camera) => void = moveCamera): void {
 
 addEventListener("wheel", (e) => {
   if (e.ctrlKey) e.preventDefault();
-  if (e.target !== canvas && e.target !== editor) return;
+  if (e.target !== canvas && !editor.el.contains(e.target as Node)) return;
   e.preventDefault();
   // Un panel táctil envía pasos pequeños o laterales; la rueda, pasos grandes.
   const pan = !e.ctrlKey && (e.shiftKey || e.deltaX !== 0 || Math.abs(e.deltaY) < 30);
@@ -369,9 +393,9 @@ addEventListener("wheel", (e) => {
 // ---------- Texto ----------
 
 /** Cambia el texto de una unión, repartido en líneas según el hueco que haya entre lo que une. */
-function relabel(c: Connector, text: string, lookup = lookupIn(store.items)): Connector {
+function relabel<T extends Connector>(c: T, text: string, lookup = lookupIn(store.items)): T {
   const [a, b, , d] = curveOf(c, lookup);
-  return { ...c, label: labelFor(text, b.x !== a.x ? Math.abs(d.x - a.x) - 28 : 200, c.look) };
+  return { ...c, label: labelFor(text, b.x !== a.x ? Math.abs(d.x - a.x) - 28 : 200, c.look, c.marks) };
 }
 
 /** Vuelve a repartir los textos de las uniones cuando cambia el hueco entre los objetos. */
@@ -392,13 +416,12 @@ function startEdit(id: string, fresh = false): void {
   if (i.type === "connector") store.preview(store.items.map((o) => (o === i ? relabel(i, text) : o)));
   editing = { id, fresh };
   selection = new Set([id]);
-  editor.value = text;
-  editor.hidden = false;
+  editor.open(text, i.marks, i.look);
   placeEditor();
-  editor.focus();
+  editor.el.focus();
   // Una lista se suele ampliar; un texto suelto, sustituir.
-  if (tasks.hasTasks(text)) editor.setSelectionRange(text.length, text.length);
-  else editor.select();
+  if (tasks.hasTasks(text)) editor.select(text.length, text.length);
+  else editor.select(0, text.length);
   refresh();
 }
 
@@ -429,7 +452,7 @@ function placeEditor(): void {
     size = f.size;
     pad = Math.max(0, (box.h - f.lines.length * size * TEXT_LINE) / 2);
   }
-  const s = editor.style, look = "look" in i ? i.look : undefined;
+  const s = editor.el.style, look = "look" in i ? i.look : undefined;
   s.width = `${box.w}px`;
   s.height = `${box.h}px`;
   s.padding = `${pad}px 0 0`;
@@ -438,50 +461,46 @@ function placeEditor(): void {
   s.fontFamily = familyOf(look);
   s.fontWeight = look?.bold ? "700" : "400";
   s.fontStyle = look?.italic ? "italic" : "normal";
-  s.textDecoration = [look?.under && "underline", look?.strike && "line-through"].filter(Boolean).join(" ") || "none";
   s.color = i.type === "connector" ? inkOn(i.color, "dark") : i.type === "text" ? inkOn(i.color, toneUnder(i)) : inkOn(INK, i.type === "note" ? "light" : "dark");
+  editor.paint();
   s.transform = `translate(${(box.x - camera.x) * camera.zoom}px, ${(box.y - camera.y) * camera.zoom}px) scale(${camera.zoom})`;
 }
 
 const inNote = () => store.items.find((i) => i.id === editing?.id)?.type === "note";
-/** Cambia el texto como si se tecleara, para que Ctrl Z también lo deshaga. */
 function edit(e: tasks.Edit): void {
-  editor.setSelectionRange(e.from, e.to);
-  if (e.put) document.execCommand("insertText", false, e.put);
-  else if (e.to > e.from) document.execCommand("delete");
-  editor.setSelectionRange(e.caret, e.caret);
+  editor.retext(editor.text.slice(0, e.from) + e.put + editor.text.slice(e.to), e.caret);
 }
-editor.addEventListener("keydown", (e) => {
+editor.el.addEventListener("keydown", (e) => {
   if (e.isComposing || e.altKey || e.shiftKey || !inNote()) return;
-  const { value, selectionStart: a, selectionEnd: b } = editor;
+  const { text: value, start: a, end: b } = editor;
   const ctrl = e.ctrlKey || e.metaKey;
   const change = e.key === "Enter" ? (ctrl ? tasks.check(value, a) : tasks.enter(value, a, b))
     : e.key === "Backspace" && !ctrl ? tasks.backspace(value, a, b) : null;
   if (change) { e.preventDefault(); edit(change); }
 });
-editor.addEventListener("input", (e) => {
-  const box = /^insert(Text|FromPaste)$/.test((e as InputEvent).inputType) && inNote()
-    ? tasks.typed(editor.value, editor.selectionStart, (e as InputEvent).data?.length) : null;
-  // El cambio lanza otro `input`, que es el que guarda el texto.
+/** Pasa al tablero lo que se escribe; `typed` son las letras recién tecleadas. */
+function written(typed: number): void {
+  const box = typed && inNote() ? tasks.typed(editor.text, editor.start, typed) : null;
+  // Poner la casilla es otro cambio, que vuelve a pasar por aquí.
   if (box) return edit(box);
-  const text = editor.value;
+  const { text, marks, look } = editor;
   scheduleSave();
   store.preview(store.items.map((i) => {
     if (i.id !== editing?.id) return i;
-    if (i.type === "text") return { ...i, text, h: textHeight(text, i.w, i.size, i.look) };
-    if (i.type === "connector") return relabel(i, text);
-    return { ...i, text } as Item;
+    if (i.type === "text") return { ...i, text, marks, look, h: textHeight(text, i.w, i.size, look, marks) };
+    if (i.type === "connector") return relabel({ ...i, marks, look }, text);
+    return { ...i, text, marks, look } as Item;
   }));
-});
-editor.addEventListener("blur", () => finishEdit());
+}
+editor.el.addEventListener("blur", () => finishEdit());
 
-const restyled = (a: Item, b: Item) => ("look" in a ? a.look : undefined) !== ("look" in b ? b.look : undefined) || (a.type === "text" && b.type === "text" && a.size !== b.size);
+const restyled = (a: Item, b: Item) => JSON.stringify([(a as Lettered).look, (a as Lettered).marks]) !== JSON.stringify([(b as Lettered).look, (b as Lettered).marks]) || (a.type === "text" && b.type === "text" && a.size !== b.size);
 
 function finishEdit(): void {
   if (!editing) return;
   const { id, fresh } = editing;
   editing = null;
-  editor.hidden = true;
+  editor.el.hidden = true;
   const now = store.items.find((i) => i.id === id);
   const before = store.committed.find((i) => i.id === id);
   if (now?.type === "text" && !now.text.trim()) {
@@ -563,7 +582,7 @@ function resizeSelection(corner: number, box: Box): Gesture {
       if (only?.type === "text") {
         // Un texto suelto cambia de ancho y se reajusta, sin cambiar la letra.
         const tw = Math.max(only.size * 2, w);
-        const next = { ...only, x: right ? fixed.x : fixed.x - tw, w: tw, h: textHeight(only.text, tw, only.size, only.look) };
+        const next = { ...only, x: right ? fixed.x : fixed.x - tw, w: tw, h: textHeight(only.text, tw, only.size, only.look, only.marks) };
         guides = guidesFor(next, others, { x: p.x });
         return store.preview(base.map((i) => (i === only ? next : i)));
       }
@@ -587,7 +606,7 @@ function marqueeSelect(origin: Point, add: boolean): Gesture {
     move(p) {
       marquee = boxFrom(origin, p);
       const lookup = lookupIn(store.items);
-      selection = new Set([...before, ...store.items.filter((i) => intersects(boundsOf(i, lookup), marquee!)).map((i) => i.id)]);
+      selection = withGroups(store.items, new Set([...before, ...store.items.filter((i) => intersects(boundsOf(i, lookup), marquee!)).map((i) => i.id)]));
       redraw();
     },
     end() { marquee = null; },
@@ -656,19 +675,21 @@ function selectDown(p: Point, e: PointerEvent): Gesture {
   }
   const hit = topHit(store.items, p, tolerance());
   if (!hit) return marqueeSelect(p, e.shiftKey);
+  // Un clic elige el grupo entero; con Ctrl, solo el objeto.
+  const unit = e.ctrlKey ? new Set([hit.id]) : withGroups(store.items, new Set([hit.id]));
   if (e.shiftKey) {
-    const next = new Set(selection);
-    if (!next.delete(hit.id)) next.add(hit.id);
+    const next = new Set(selection), off = next.has(hit.id);
+    for (const id of unit) if (off) next.delete(id); else next.add(id);
     selection = next;
     return next.has(hit.id) ? moveSelection(p) : { move() {}, end() {} };
   }
-  const already = selection.has(hit.id), row = taskAt(hit, p), before = selection;
-  if (!already) selection = new Set([hit.id]);
+  const already = [...unit].every((id) => selection.has(id)), row = taskAt(hit, p), before = selection;
+  if (!already) selection = unit;
   if (row >= 0) return moveSelection(p, () => {
     selection = before;
-    store.commit(store.items.map((i) => (i.id === hit.id && "text" in i ? { ...i, text: tasks.toggleDone(i.text, row) } : i)));
+    store.commit(store.items.map((i) => (i.id === hit.id && "text" in i ? retext(i, tasks.toggleDone(i.text, row)) : i)));
   });
-  return moveSelection(p, already ? () => (selection = new Set([hit.id])) : undefined);
+  return moveSelection(p, already ? () => (selection = unit) : undefined);
 }
 
 function drawStroke(p: Point, kind: "pen" | "marker"): Gesture {
@@ -916,7 +937,7 @@ canvas.addEventListener("dblclick", (e) => {
   // Dos clics rápidos en una casilla la marcan y desmarcan, no abren el texto.
   if (hit && !onBox(p)) startEdit(hit.id);
 });
-addEventListener("contextmenu", (e) => { if (e.target !== editor) e.preventDefault(); });
+addEventListener("contextmenu", (e) => { if (!editor.el.contains(e.target as Node)) e.preventDefault(); });
 
 // ---------- Imágenes y portapapeles ----------
 
@@ -1326,7 +1347,7 @@ addEventListener("keydown", (e) => {
   const key = e.key.toLowerCase();
   const ctrl = e.ctrlKey || e.metaKey;
   // Atajos del navegador interno que recargarían o taparían el tablero.
-  if (e.key === "F5" || e.key === "F3" || e.key === "F7" || (ctrl && ["r", "p", "g", "j"].includes(key)) || (ctrl && key === "u" && !editing)) return e.preventDefault();
+  if (e.key === "F5" || e.key === "F3" || e.key === "F7" || (ctrl && ["r", "p", "j"].includes(key)) || (ctrl && key === "u" && !editing) || (ctrl && key === "g" && (editing || e.target instanceof HTMLInputElement))) return e.preventDefault();
   // Al escribir un nombre o buscar solo valen los atajos de notas.
   if (e.target instanceof HTMLInputElement) {
     if (ctrl && noteKeys.includes(key)) { e.preventDefault(); if (!e.repeat) { e.target.blur(); commands[ctrlKeys[key]](); } }
@@ -1335,7 +1356,7 @@ addEventListener("keydown", (e) => {
   if (ctrl && e.key === ",") { e.preventDefault(); if (!e.repeat) openSettings(); return; }
   if (e.key === "F1") { e.preventDefault(); if (!e.repeat) commands.tour(); return; }
   // Tab solo es del tablero cuando hay un objeto elegido; si no, recorre los botones como siempre.
-  const onBoard = e.target === canvas || e.target === editor || e.target === document.body;
+  const onBoard = e.target === canvas || e.target === editor.el || e.target === document.body;
   if (e.key === "Tab" && !ctrl && !e.altKey && !gesture && onBoard && (editing || (tool === "select" && selection.size === 1 && canConnect(picked()[0])))) {
     e.preventDefault();
     if (!e.repeat) branch(e.shiftKey);
@@ -1345,7 +1366,7 @@ addEventListener("keydown", (e) => {
     const mark = ctrl && !e.shiftKey && !e.altKey && ({ b: "bold", i: "italic", u: "under" } as const)[key];
     if (e.key === "Escape") { e.preventDefault(); finishEdit(); canvas.focus(); }
     // Al escribir, Ctrl B es negrita, como en cualquier editor; fuera del texto muestra la lista.
-    else if (mark) { e.preventDefault(); if (!e.repeat) restyle((i) => ({ [mark]: !i?.look?.[mark] })); }
+    else if (mark) { e.preventDefault(); if (!e.repeat) restyle(() => ({ [mark]: !lookNow()?.look[mark] })); }
     else if (ctrl && noteKeys.includes(key)) { e.preventDefault(); if (!e.repeat) commands[ctrlKeys[key]](); }
     return;
   }
@@ -1359,6 +1380,7 @@ addEventListener("keydown", (e) => {
     if (e.repeat && !["z", "y", "+", "=", "-"].includes(key)) return e.preventDefault();
     if (key === "a") selection = new Set(store.items.map((i) => i.id)), (tool = "select"), refresh();
     else if (key === "d") duplicate();
+    else if (key === "g") (e.shiftKey ? ungroup : group)();
     else if (key === "s" && e.shiftKey) commands.export();
     else if (key === "e" && e.shiftKey) commands["export-image"]();
     else if (key === "z" && e.shiftKey) commands.redo();

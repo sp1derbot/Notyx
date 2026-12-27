@@ -12,11 +12,17 @@ export type Look = {
   bold?: boolean; italic?: boolean; under?: boolean; strike?: boolean;
 };
 
-export type Note = Box & { id: string; type: "note"; color: string; text: string; look?: Look };
-export type Text = Box & { id: string; type: "text"; color: string; text: string; size: number; look?: Look };
+/** Lo que puede cambiar en una parte del texto. */
+export type Style = Pick<Look, "font" | "bold" | "italic" | "under" | "strike">;
+/** Tramo con estilo propio, de la letra `from` a la `to` sin incluirla. */
+export type Mark = Style & { from: number; to: number };
+type Lettering = { look?: Look; marks?: readonly Mark[] };
+
+export type Note = Box & { id: string; type: "note"; color: string; text: string } & Lettering;
+export type Text = Box & { id: string; type: "text"; color: string; text: string; size: number } & Lettering;
 export type Shape = Box & {
-  id: string; type: "shape"; shape: "rect" | "ellipse"; color: string; width: number; text: string; look?: Look;
-};
+  id: string; type: "shape"; shape: "rect" | "ellipse"; color: string; width: number; text: string;
+} & Lettering;
 export type Stroke = {
   id: string; type: "stroke"; kind: "pen" | "marker"; color: string; width: number;
   /** Coordenadas planas: x0, y0, x1, y1... */
@@ -29,12 +35,11 @@ export type Connector = {
   /** Lados por los que se une: "x", izquierda y derecha; "y", arriba y abajo. Sin él, se elige según la distancia. */
   axis?: "x" | "y";
   label?: Label;
-  look?: Look;
-};
+} & Lettering;
 export type Picture = Box & { id: string; type: "image"; asset: string };
 
 /** Los objetos son inmutables: cambiar uno siempre crea otro. */
-export type Item = Readonly<Note | Text | Shape | Stroke | Connector | Picture>;
+export type Item = Readonly<(Note | Text | Shape | Stroke | Connector | Picture) & { /** Los que comparten grupo se eligen y mueven juntos. */ group?: string }>;
 export type Items = readonly Item[];
 export type Assets = Record<string, string>;
 export type Camera = { x: number; y: number; zoom: number };
@@ -77,10 +82,12 @@ const box = (o: Raw) => num(o.x) && num(o.y) && pos(o.w) && pos(o.h);
 const label = (v: unknown) => v === undefined || (isObj(v) && str(v.text) && pos(v.w) && pos(v.h));
 const look = (v: unknown) => v === undefined || (isObj(v) && (v.font === undefined || str(v.font)) && (v.size === undefined || pos(v.size)) &&
   (v.align === undefined || ["left", "center", "right"].includes(v.align as string)));
+const marks = (v: unknown) => v === undefined || (Array.isArray(v) && v.every((m, n) => isObj(m) && Number.isInteger(m.from) && Number.isInteger(m.to) &&
+  (m.from as number) >= (n ? (v[n - 1] as Mark).to : 0) && (m.to as number) > (m.from as number) && (m.font === undefined || str(m.font))));
 const end = (v: unknown) => isObj(v) && (str(v.item) || (num(v.x) && num(v.y)));
 
 function validItem(o: unknown): o is Item {
-  if (!isObj(o) || !str(o.id) || !look(o.look)) return false;
+  if (!isObj(o) || !str(o.id) || !look(o.look) || !marks(o.marks) || !(o.group === undefined || str(o.group))) return false;
   switch (o.type) {
     case "note": return box(o) && color(o.color) && str(o.text);
     case "text": return box(o) && color(o.color) && str(o.text) && pos(o.size);

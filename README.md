@@ -18,7 +18,8 @@ Open source and made with vibecoding.
 - Add rectangles, ellipses and images
 - Connect things with curved lines and label them
 - Build a mind map from the keyboard: `Tab` adds a linked note, `Shift Tab` a sibling
-- Change the font, size, style and alignment of any text
+- Change the font, size, style and alignment of any text, or format just the words you select
+- Group objects so they move together
 - Keep as many boards as you like, pin the important ones and search inside all of them
 - Choose the interface color and the language, English or Spanish
 - Export a board as a PNG image, or as a `.notyx` file you can import again
@@ -54,6 +55,9 @@ That check is the only connection Notyx makes. Your notes are never uploaded.
 | `Ctrl N` | New board |
 | `Ctrl F` | Search all boards |
 | `Ctrl Z` `Ctrl Y` | Undo, redo |
+| `Ctrl G` `Ctrl Shift G` | Group, ungroup |
+| `Ctrl` + click | Pick one object inside a group |
+| `Ctrl B` `Ctrl I` `Ctrl U` | While writing: bold, italic, underline the selected words |
 | `Ctrl ,` | Settings |
 | `F1` | One-minute tutorial |
 

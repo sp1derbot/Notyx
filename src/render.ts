@@ -1,8 +1,9 @@
-import { boundsOf, canConnect, curveOf, intersects, labelBox, lookupIn, resolveConnector, sidesOf, type Lookup } from "./geometry";
+import { boundsOf, canConnect, curveOf, intersects, labelBox, lookupIn, resolveConnector, sidesOf, union, type Lookup } from "./geometry";
 import { TEXT_LINE, type Assets, type Box, type Camera, type Connector, type Item, type Items, type Label, type Look, type Point, type Stroke } from "./model";
 import type { Guide } from "./align";
+import { runs, type Marks } from "./marks";
 import { hasTasks, isDone, isTask, OPEN, plain } from "./tasks";
-import { fit, wrap, type Measure } from "./text";
+import { fit, wrap, type Line, type Measure } from "./text";
 import { ACCENT, BOARD, dotStep, INK, inkOn, paper, SHAPE_FILL, surfaceTone, type Tone } from "./theme";
 
 export const FONT = '"Atkinson Hyperlegible Next Variable", "Segoe UI", sans-serif';
@@ -33,12 +34,14 @@ export type Overlay = {
 };
 
 const measurer = document.createElement("canvas").getContext("2d")!;
-const measureAt = (size: number, look?: Look): Measure => {
-  const font = fontOf(size, look);
-  return (t) => {
+const measureAt = (size: number, look?: Look, marks?: Marks): Measure => {
+  const base = fontOf(size, look);
+  const width = (t: string, font: string) => {
     if (measurer.font !== font) measurer.font = font;
     return measurer.measureText(t).width;
   };
+  if (!marks) return (t) => width(t, base);
+  return (t, from) => runs(marks, from, from + t.length).reduce((sum, r) => sum + width(t.slice(r.from - from, r.to - from), fontOf(size, { ...look, ...r.style })), 0);
 };
 
 /** Objeto ya dibujado que cambia el fondo de lo que tenga encima. */
@@ -55,22 +58,22 @@ export function textArea(i: Boxed): Box & { max: number } {
   return { x: i.x + dx, y: i.y + dy, w: i.w - 2 * dx, h: i.h - 2 * dy, max };
 }
 
-export function fitText(i: Boxed, text = i.text): { size: number; lines: string[] } {
+export function fitText(i: Boxed, text = i.text): { size: number; lines: Line[] } {
   const a = textArea(i);
-  const size = i.look?.size, at = (s: number) => measureAt(s, i.look);
+  const size = i.look?.size, at = (s: number) => measureAt(s, i.look, i.marks);
   return size ? fit(text, a.w, a.h, size, TEXT_LINE, at, Math.min(size, a.max / 4)) : fit(text, a.w, a.h, a.max, TEXT_LINE, at);
 }
 
-export const textHeight = (text: string, w: number, size: number, look?: Look): number =>
-  wrap(text, w, measureAt(size, look)).length * size * TEXT_LINE;
+export const textHeight = (text: string, w: number, size: number, look?: Look, marks?: Marks): number =>
+  wrap(text, w, measureAt(size, look, marks)).length * size * TEXT_LINE;
 
 export const LABEL_SIZE = 18;
 /** Texto de una unión y lo que ocupa. Se ajusta al hueco, pero sin partir palabras si no es imprescindible. */
-export function labelFor(text: string, room: number, look?: Look): Label {
-  const size = look?.size ?? LABEL_SIZE, measure = measureAt(size, look);
-  const longest = Math.max(...text.split(/\s+/).map(measure));
+export function labelFor(text: string, room: number, look?: Look, marks?: Marks): Label {
+  const size = look?.size ?? LABEL_SIZE, measure = measureAt(size, look, marks);
+  const longest = Math.max(0, ...[...text.matchAll(/\S+/g)].map((m) => measure(m[0], m.index)));
   const lines = wrap(text, Math.min(200 * Math.max(1, size / LABEL_SIZE), Math.max(room, longest + 0.5)), measure);
-  return { text, w: Math.max(16, ...lines.map(measure)), h: lines.length * size * TEXT_LINE };
+  return { text, w: Math.max(16, ...lines.map((l) => measure(l.text, l.from))), h: lines.length * size * TEXT_LINE };
 }
 
 /** Caché por objeto: válida porque los objetos son inmutables. */
@@ -84,8 +87,8 @@ function cached<V>(make: (i: Item) => V): (i: Item) => V {
 }
 
 const boxedLayout = cached((i) => fitText(i as Boxed));
-const textLayout = cached((i) => (i.type === "text" ? wrap(i.text, i.w, measureAt(i.size, i.look)) : []));
-const labelLines = cached((i) => (i.type === "connector" && i.label ? wrap(i.label.text, i.label.w + 0.5, measureAt(i.look?.size ?? LABEL_SIZE, i.look)) : []));
+const textLayout = cached((i) => (i.type === "text" ? wrap(i.text, i.w, measureAt(i.size, i.look, i.marks)) : []));
+const labelLines = cached((i) => (i.type === "connector" && i.label ? wrap(i.label.text, i.label.w + 0.5, measureAt(i.look?.size ?? LABEL_SIZE, i.look, i.marks)) : []));
 const strokePath = cached((i) => {
   const s = (i as Stroke).points;
   const p = new Path2D();
@@ -110,12 +113,16 @@ export function crosses(s: Stroke, b: Box): boolean {
   return false;
 }
 
-type Row = { text: string; line: number; box: boolean; done: boolean };
+type Row = Line & { line: number; box: boolean; done: boolean };
 /** Líneas de una nota con tareas. Se parten igual que en `fitText`, sabiendo de qué renglón viene cada una. */
 const taskRows = cached((i): Row[] => {
-  const n = i as Boxed, w = textArea(n).w, measure = measureAt(boxedLayout(n).size, n.look);
-  return n.text.split("\n").flatMap((para, line) =>
-    wrap(para, w, measure).map((text, k) => ({ text, line, box: !k && isTask(para), done: isDone(para) })));
+  const n = i as Boxed, w = textArea(n).w, measure = measureAt(boxedLayout(n).size, n.look, n.marks);
+  let next = 0;
+  return n.text.split("\n").flatMap((para, line) => {
+    const start = next;
+    next += para.length + 1;
+    return wrap(para, w, (t, from) => measure(t, start + from)).map(({ text, from }, k) => ({ text, from: start + from, line, box: !k && isTask(para), done: isDone(para) }));
+  });
 });
 const rowsTop = (i: Boxed, rows: number, size: number): number => {
   const a = textArea(i);
@@ -126,7 +133,7 @@ const rowsTop = (i: Boxed, rows: number, size: number): number => {
 export function taskAt(i: Item, p: Point): number {
   if (i.type !== "note" || !hasTasks(i.text)) return -1;
   const { size } = boxedLayout(i), rows = taskRows(i), a = textArea(i);
-  if (p.x < i.x || p.x > a.x + measureAt(size, i.look)(OPEN)) return -1;
+  if (p.x < i.x || p.x > a.x + measureAt(size, i.look)(OPEN, 0)) return -1;
   const row = rows[Math.floor((p.y - rowsTop(i, rows.length, size)) / (size * TEXT_LINE))];
   return row?.box && p.y <= a.y + a.h ? row.line : -1;
 }
@@ -301,11 +308,10 @@ export class Renderer {
         break;
       case "text": {
         if (o.editing === i.id) break;
-        ctx.font = fontOf(i.size, i.look);
         ctx.textBaseline = "middle";
         this.over(box, (tone) => {
           ctx.fillStyle = inkOn(i.color, tone);
-          textLayout(i).forEach((l, n) => this.line(l, i, i.y + (n + 0.5) * i.size * TEXT_LINE, i.size, i.look, "left"));
+          textLayout(i).forEach((l, n) => this.line(l, i, i.y + (n + 0.5) * i.size * TEXT_LINE, i.size, i, "left"));
         });
         break;
       }
@@ -339,15 +345,22 @@ export class Renderer {
   }
 
   /** Un renglón dentro de una caja, con su alineación, subrayado y tachado. */
-  private line(text: string, b: { x: number; w: number }, y: number, size: number, look: Look | undefined, usual: "left" | "center"): void {
+  private line({ text, from }: Line, b: { x: number; w: number }, y: number, size: number, { look, marks }: { look?: Look; marks?: Marks }, usual: "left" | "center", done = false): void {
     const { ctx } = this;
     const align = look?.align ?? usual, k = align === "left" ? 0 : align === "right" ? 1 : 0.5;
-    ctx.textAlign = align;
-    ctx.fillText(text, b.x + b.w * k, y);
-    if (!text || !(look?.under || look?.strike)) return;
-    const w = ctx.measureText(text).width, x = b.x + (b.w - w) * k, h = size * (look.bold ? 0.09 : 0.06);
-    if (look.under) ctx.fillRect(x, y + size * 0.42, w, h);
-    if (look.strike) ctx.fillRect(x, y - h / 2 + size * 0.04, w, h);
+    if (!text) return;
+    let x = b.x + (b.w - measureAt(size, look, marks)(text, from)) * k;
+    ctx.textAlign = "left";
+    for (const r of runs(marks, from, from + text.length)) {
+      const own = { ...look, ...r.style }, part = text.slice(r.from - from, r.to - from), h = size * (own.bold ? 0.09 : 0.06);
+      ctx.font = fontOf(size, own);
+      const w = ctx.measureText(part).width;
+      ctx.fillText(part, x, y);
+      if (own.under) ctx.fillRect(x, y + size * 0.42, w, h);
+      // Una tarea hecha ya va tachada: no hace falta otra raya.
+      if (own.strike || done) ctx.fillRect(x, y - h / 2 + size * 0.04, w, h);
+      x += w;
+    }
   }
 
   private boxedText(i: Boxed): void {
@@ -360,7 +373,6 @@ export class Renderer {
     ctx.rect(a.x, a.y, a.w, a.h);
     ctx.clip();
     ctx.fillStyle = i.type === "note" ? INK : inkOn(INK, "dark");
-    ctx.font = fontOf(size, i.look);
     ctx.textBaseline = "middle";
     const lh = size * TEXT_LINE;
     const top = rowsTop(i, lines.length, size);
@@ -368,15 +380,15 @@ export class Renderer {
       taskRows(i).forEach((r, n) => this.taskRow(r, a, top + (n + 0.5) * lh, size, i));
       return ctx.restore();
     }
-    lines.forEach((l, n) => this.line(l, a, top + (n + 0.5) * lh, size, i.look, "center"));
+    lines.forEach((l, n) => this.line(l, a, top + (n + 0.5) * lh, size, i, "center"));
     ctx.restore();
   }
 
   private taskRow(r: Row, { x, w }: Box, y: number, size: number, i: Boxed): void {
     const { ctx } = this;
     const back = paper(i.color);
-    const gap = r.box ? ctx.measureText(OPEN).width : 0;
-    const text = r.box ? plain(r.text) : r.text;
+    const gap = r.box ? measureAt(size, i.look)(OPEN, 0) : 0;
+    const text = r.box ? plain(r.text) : r.text, from = r.from + r.text.length - text.length;
     if (r.box) {
       const s = size * 0.7, left = x + size * 0.04, top = y - s / 2 - size * 0.04;
       ctx.beginPath();
@@ -397,8 +409,7 @@ export class Renderer {
     }
     ctx.save();
     if (r.done) ctx.globalAlpha = 0.6;
-    // Hecha ya va tachada: no hace falta otra raya.
-    this.line(text, { x: x + gap, w: w - gap }, y, size, { ...i.look, align: "left", strike: r.done || i.look?.strike }, "left");
+    this.line({ text, from }, { x: x + gap, w: w - gap }, y, size, { look: { ...i.look, align: "left" }, marks: i.marks }, "left", r.done);
     ctx.restore();
   }
 
@@ -430,9 +441,8 @@ export class Renderer {
     if (editing) return;
     ctx.fillStyle = inkOn(c.color, "dark");
     const size = c.look?.size ?? LABEL_SIZE;
-    ctx.font = fontOf(size, c.look);
     ctx.textBaseline = "middle";
-    labelLines(c).forEach((l, n) => this.line(l, { x: b.x + 8, w: b.w - 16 }, b.y + 2 + (n + 0.5) * size * TEXT_LINE, size, c.look, "center"));
+    labelLines(c).forEach((l, n) => this.line(l, { x: b.x + 8, w: b.w - 16 }, b.y + 2 + (n + 0.5) * size * TEXT_LINE, size, c, "center"));
   }
 
   private handles(list: Point[], px: number): void {
@@ -482,7 +492,14 @@ export class Renderer {
     }
     const picked = items.filter((i) => o.selection.has(i.id));
     if (picked.length && !o.editing) {
-      const boxes = picked.map((i) => boundsOf(i, lookup));
+      // Un grupo entero lleva un solo marco.
+      const boxes: Box[] = [], groups = new Map<string, Box[]>();
+      for (const i of picked) {
+        const b = boundsOf(i, lookup);
+        if (i.group) groups.set(i.group, [...(groups.get(i.group) ?? []), b]);
+        else boxes.push(b);
+      }
+      for (const g of groups.values()) boxes.push(union(g)!);
       const only = picked[0];
       let handles: Point[];
       if (picked.length === 1 && only.type === "connector") {
@@ -531,8 +548,10 @@ export class Renderer {
       ctx.stroke(line);
     }
     if (o.marquee) {
-      ctx.fillStyle = "rgba(45,212,191,.12)";
+      ctx.fillStyle = ACCENT;
+      ctx.globalAlpha = 0.12;
       ctx.fillRect(o.marquee.x, o.marquee.y, o.marquee.w, o.marquee.h);
+      ctx.globalAlpha = 1;
       ctx.strokeRect(o.marquee.x, o.marquee.y, o.marquee.w, o.marquee.h);
     }
   }

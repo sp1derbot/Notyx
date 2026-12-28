@@ -16,8 +16,8 @@ export const STEPS: Step[] = [
     id: "move", title: "Muévete por el tablero", text: "No tiene bordes. Gira la rueda para acercarte o alejarte, y arrastra con Espacio pulsado para desplazarte.",
     done: ({ camera: a }, { camera: b }) => Math.abs(Math.log(a.zoom / b.zoom)) > 0.1 || Math.hypot(a.x - b.x, a.y - b.y) * a.zoom > 40,
   },
-  { id: "tasks", title: "Haz una lista de tareas", text: "Pulsa Elegir, haz clic en tu nota y después en Casillas. Luego marca la casilla con un clic.",
-    empty: "Pulsa Nota, haz clic en el tablero y escribe [], un espacio y la tarea. Haz clic fuera y marca la casilla.", done: (now) => written(now, /^☑/m) },
+  { id: "tasks", title: "Haz una lista de tareas", text: "Pulsa Elegir, haz clic en tu nota y después en Tareas, en la barra de colores. Luego marca la casilla con un clic.",
+    empty: "Pulsa Tareas, haz clic en el tablero y escribe la primera. Haz clic fuera y marca la casilla.", done: (now) => written(now, /^☑/m) },
   { id: "end", title: "Ya sabes lo básico", text: "Todo se guarda solo. En Notas tienes tus tableros, y lo que elimines espera 30 días en la papelera." },
 ];
 
@@ -46,7 +46,7 @@ function show(step: number | null): void {
   }
   const s = STEPS[step] ?? { id: "hello", title: "¿Primera vez en Notyx?", text: "Aprende lo básico en un minuto, probándolo en un tablero nuevo." } as Step;
   const empty = s.empty && !last?.items.some((i) => i.type === "note");
-  document.body.dataset.step = empty ? "note" : s.id;
+  document.body.dataset.step = empty ? "new-tasks" : s.id;
   $("tour-title").textContent = t(s.title);
   $("tour-text").textContent = t(empty ? s.empty! : s.text);
   $("tour-count").textContent = step >= 0 && step < LAST ? t("Paso {n} de {total}", { n: step + 1, total: LAST }) : "";

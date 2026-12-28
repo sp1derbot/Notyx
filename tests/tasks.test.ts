@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { titleOf, type Item } from "../src/model";
 import { backspace, check, enter, toggleDone, toggleRange, toggleTasks, typed, type Edit } from "../src/tasks";
+import { progress as tasksProgress } from "../src/tasks";
 
 const apply = (text: string, e: Edit | null) => e && text.slice(0, e.from) + e.put + text.slice(e.to);
 
@@ -51,4 +52,9 @@ describe("teclado", () => {
 it("el nombre de la nota no lleva la casilla", () => {
   const n = (text: string) => ({ id: "1", type: "note", x: 0, y: 0, w: 9, h: 9, color: "#ffffff", text }) as Item;
   expect(titleOf([n("☐ \n☑ Comprar pan")])).toBe("Comprar pan");
+});
+
+it("cuenta las tareas hechas y no los renglones normales", () => {
+  expect(tasksProgress("Compra\n☑ Pan\n☐ Leche\n\n☑ Té")).toEqual({ done: 2, total: 3 });
+  expect(tasksProgress("Compra")).toEqual({ done: 0, total: 0 });
 });

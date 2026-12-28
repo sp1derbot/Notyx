@@ -9,6 +9,12 @@ export const isDone = (line: string) => line.startsWith("☑");
 export const hasTasks = (text: string) => /^[☐☑]/m.test(text);
 export const plain = (line: string) => line.replace(/^[☐☑] ?/, "");
 
+/** Tareas hechas y totales. */
+export function progress(text: string): { done: number; total: number } {
+  const list = text.split("\n").filter(isTask);
+  return { done: list.filter(isDone).length, total: list.length };
+}
+
 /** Marca o desmarca la línea n. */
 export function toggleDone(text: string, n: number): string {
   const lines = text.split("\n");

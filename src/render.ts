@@ -2,7 +2,7 @@ import { blockOf, boundsOf, curveOf, endBox, intersects, labelBox, lookupIn, res
 import { TEXT_LINE, type Assets, type Box, type Camera, type Connector, type Item, type Items, type Joined, type Label, type Look, type Point, type Stroke } from "./model";
 import type { Guide } from "./align";
 import { runs, type Marks } from "./marks";
-import { hasTasks, isDone, isTask, OPEN, plain } from "./tasks";
+import { hasTasks, isDone, isTask, OPEN, plain, progress } from "./tasks";
 import { fit, wrap, type Line, type Measure } from "./text";
 import { ACCENT, BOARD, dotStep, INK, inkOn, paper, SHAPE_FILL, surfaceTone, type Tone } from "./theme";
 
@@ -48,6 +48,7 @@ const measureAt = (size: number, look?: Look, marks?: Marks): Measure => {
 type Surface = { id: string; box: Box; path: Path2D; tone: Tone };
 
 type Boxed = Extract<Item, { type: "note" | "shape" }>;
+type Written = Extract<Item, { type: "note" | "shape" | "text" }>;
 
 /** Zona de texto y letra más grande de una nota o forma. */
 export function textArea(i: Boxed): Box & { max: number } {
@@ -114,9 +115,11 @@ export function crosses(s: Stroke, b: Box): boolean {
 }
 
 type Row = Line & { line: number; box: boolean; done: boolean };
-/** Líneas de una nota con tareas. Se parten igual que en `fitText`, sabiendo de qué renglón viene cada una. */
+/** Zona y letra con las que se escribe un objeto. */
+const pageOf = (i: Written): { area: Box; size: number } => (i.type === "text" ? { area: i, size: i.size } : { area: textArea(i), size: boxedLayout(i).size });
+/** Líneas de un objeto con tareas. Se parten igual que sin ellas, sabiendo de qué renglón viene cada una. */
 const taskRows = cached((i): Row[] => {
-  const n = i as Boxed, w = textArea(n).w, measure = measureAt(boxedLayout(n).size, n.look, n.marks);
+  const n = i as Written, { area: { w }, size } = pageOf(n), measure = measureAt(size, n.look, n.marks);
   let next = 0;
   return n.text.split("\n").flatMap((para, line) => {
     const start = next;
@@ -124,16 +127,17 @@ const taskRows = cached((i): Row[] => {
     return wrap(para, w, (t, from) => measure(t, start + from)).map(({ text, from }, k) => ({ text, from: start + from, line, box: !k && isTask(para), done: isDone(para) }));
   });
 });
-const rowsTop = (i: Boxed, rows: number, size: number): number => {
+const rowsTop = (i: Written, rows: number, size: number): number => {
+  if (i.type === "text") return i.y;
   const a = textArea(i);
   return a.y + Math.max(0, (a.h - rows * size * TEXT_LINE) / 2);
 };
 
 /** Renglón cuya casilla está bajo el punto, o -1. */
 export function taskAt(i: Item, p: Point): number {
-  if (i.type !== "note" || !hasTasks(i.text)) return -1;
-  const { size } = boxedLayout(i), rows = taskRows(i), a = textArea(i);
-  if (p.x < i.x || p.x > a.x + measureAt(size, i.look)(OPEN, 0)) return -1;
+  if (!("text" in i) || !hasTasks(i.text)) return -1;
+  const { size, area: a } = pageOf(i), rows = taskRows(i);
+  if (p.x < (i.type === "note" ? i.x : a.x) || p.x > a.x + measureAt(size, i.look)(OPEN, 0)) return -1;
   const row = rows[Math.floor((p.y - rowsTop(i, rows.length, size)) / (size * TEXT_LINE))];
   return row?.box && p.y <= a.y + a.h ? row.line : -1;
 }
@@ -293,6 +297,7 @@ export class Renderer {
         ctx.fillRect(i.x, i.y, i.w, i.h);
         ctx.restore();
         if (o.editing !== i.id) this.boxedText(i);
+        this.progress(i);
         break;
       }
       case "shape":
@@ -305,12 +310,14 @@ export class Renderer {
         ctx.lineWidth = Math.max(i.width, this.thin);
         ctx.stroke();
         if (o.editing !== i.id) this.boxedText(i);
+        this.progress(i);
         break;
       case "text": {
         if (o.editing === i.id) break;
         ctx.textBaseline = "middle";
         this.over(box, (tone) => {
           ctx.fillStyle = inkOn(i.color, tone);
+          if (hasTasks(i.text)) return taskRows(i).forEach((r, n) => this.taskRow(r, i, i.y + (n + 0.5) * i.size * TEXT_LINE, i.size, i, null));
           textLayout(i).forEach((l, n) => this.line(l, i, i.y + (n + 0.5) * i.size * TEXT_LINE, i.size, i, "left"));
         });
         break;
@@ -367,6 +374,30 @@ export class Renderer {
     }
   }
 
+  /** Cuántas tareas van hechas, en el margen de abajo. En una elipse no hay sitio. */
+  private progress(i: Boxed): void {
+    const { done, total } = progress(i.text);
+    if (total < 2 || (i.type === "shape" && i.shape === "ellipse")) return;
+    const { ctx } = this, a = textArea(i), pad = i.y + i.h - a.y - a.h, y = i.y + i.h - pad * 0.52, thick = pad * 0.2;
+    const tone: Tone = i.type === "note" ? "light" : "dark", ink = inkOn(INK, tone);
+    ctx.save();
+    ctx.font = fontOf(pad * 0.68);
+    ctx.textAlign = "right";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = ink;
+    const label = `${done}/${total}`, w = a.w - ctx.measureText(label).width - pad * 0.5;
+    ctx.fillText(label, a.x + a.w, y);
+    ctx.lineWidth = thick;
+    const line = (to: number) => { ctx.beginPath(); ctx.moveTo(a.x + thick / 2, y); ctx.lineTo(a.x + Math.max(thick / 2, to - thick / 2), y); ctx.stroke(); };
+    ctx.globalAlpha = 0.18;
+    ctx.strokeStyle = ink;
+    line(w);
+    ctx.globalAlpha = 1;
+    if (done === total) ctx.strokeStyle = inkOn("#1e8a4c", tone);
+    if (done) line((w * done) / total);
+    ctx.restore();
+  }
+
   private boxedText(i: Boxed): void {
     if (!i.text) return;
     const { ctx } = this;
@@ -380,33 +411,33 @@ export class Renderer {
     ctx.textBaseline = "middle";
     const lh = size * TEXT_LINE;
     const top = rowsTop(i, lines.length, size);
-    if (i.type === "note" && hasTasks(i.text)) {
-      taskRows(i).forEach((r, n) => this.taskRow(r, a, top + (n + 0.5) * lh, size, i));
+    if (hasTasks(i.text)) {
+      taskRows(i).forEach((r, n) => this.taskRow(r, a, top + (n + 0.5) * lh, size, i, i.type === "note" ? paper(i.color) : SHAPE_FILL));
       return ctx.restore();
     }
     lines.forEach((l, n) => this.line(l, a, top + (n + 0.5) * lh, size, i, "center"));
     ctx.restore();
   }
 
-  private taskRow(r: Row, { x, w }: Box, y: number, size: number, i: Boxed): void {
+  /** `back` es el color del fondo, para la marca sobre la casilla llena. Sin él, la marca va sobre la casilla vacía. */
+  private taskRow(r: Row, { x, w }: Box, y: number, size: number, i: Written, back: string | null): void {
     const { ctx } = this;
-    const back = paper(i.color);
     const gap = r.box ? measureAt(size, i.look)(OPEN, 0) : 0;
     const text = r.box ? plain(r.text) : r.text, from = r.from + r.text.length - text.length;
     if (r.box) {
       const s = size * 0.7, left = x + size * 0.04, top = y - s / 2 - size * 0.04;
       ctx.beginPath();
       ctx.roundRect(left, top, s, s, s * 0.22);
-      ctx.strokeStyle = INK;
+      ctx.strokeStyle = ctx.fillStyle;
       ctx.lineWidth = size * 0.075;
       ctx.stroke();
       if (r.done) {
-        ctx.fill();
+        if (back) ctx.fill();
         ctx.beginPath();
         ctx.moveTo(left + s * 0.24, top + s * 0.52);
         ctx.lineTo(left + s * 0.43, top + s * 0.71);
         ctx.lineTo(left + s * 0.77, top + s * 0.31);
-        ctx.strokeStyle = back;
+        if (back) ctx.strokeStyle = back;
         ctx.lineWidth = size * 0.09;
         ctx.stroke();
       }

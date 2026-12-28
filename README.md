@@ -13,10 +13,11 @@ Open source and made with vibecoding.
 ## What you can do
 
 - Write on sticky notes, or place text anywhere on the board
-- Turn a note into a task list with checkboxes
+- Turn any note, shape or text into a checklist and see how much is done
 - Draw with a pen or highlighter; strokes are smoothed as you go
 - Add rectangles, ellipses and images
-- Connect things with curved lines and label them
+- Connect things with curved lines and label them, or draw a line by hand and let Notyx connect it
+- Keep the toolbar on whichever side you like
 - Build a mind map from the keyboard: `Tab` adds a linked note, `Shift Tab` a sibling
 - Change the font, size, style and alignment of any text, or format just the words you select
 - Group objects so they move together, and connect whole groups
@@ -48,6 +49,7 @@ That check is the only connection Notyx makes. Your notes are never uploaded.
 | `V` `H` | Select, move the board |
 | `N` `T` | Sticky note, text |
 | `P` `M` `E` | Pen, highlighter, eraser |
+| `L` | Checklist |
 | `R` `O` `C` `I` | Rectangle, ellipse, connector, image |
 | Mouse wheel | Zoom |
 | `Space` + drag | Move around the board |

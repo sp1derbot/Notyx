@@ -17,6 +17,8 @@ import { Store } from "./store";
 import * as tasks from "./tasks";
 import * as tour from "./tour";
 import { linesOf } from "./find";
+import { DOCKS, fitBar, nearestDock, upright, type Dock } from "./dock";
+import { joinable, type Joining } from "./join";
 import { pictureOf } from "./picture";
 import { onRead, paintThumb, textsOf, thumbOf } from "./thumbs";
 import { INK, inkOn, paper, setAccent, surfaceTone, TURQUOISE, type Tone } from "./theme";
@@ -31,8 +33,11 @@ const imageInput = $<HTMLInputElement>("image-input");
 const MIN_ZOOM = 0.05, MAX_ZOOM = 8;
 const NOTE_SIZE = 200;
 const CLIP = "application/x-notyx";
-/** Alto que ocupan abajo las herramientas y el panel de letra y colores. */
-const PANEL = 204;
+
+/** Lado de la barra de herramientas. */
+let dock: Dock = DOCKS.find((d) => d === localStorage.getItem("barra")) ?? "bottom";
+/** Lo que tapan las barras por cada lado del tablero. Con las herramientas en otro lado, el panel baja. */
+const covered = () => ({ top: dock === "top" ? 148 : 72, bottom: dock === "bottom" ? 204 : 128, left: dock === "left" ? 104 : 40, right: dock === "right" ? 104 : 40 });
 
 let camera: Camera = { x: 0, y: 0, zoom: 1 };
 let tool: Tool = "select";
@@ -128,7 +133,7 @@ function refresh(): void {
   $("hint").hidden = store.items.length > 0 || tool !== "select" || tour.touring();
   for (const b of document.querySelectorAll<HTMLElement>("#tools button")) {
     b.setAttribute("aria-pressed", String(b.dataset.tool === tool));
-    if (b.dataset.tool === tool) $("tools").style.setProperty("--at", `${b.offsetLeft}px`);
+    if (b.dataset.tool === tool) $("tools").style.setProperty("--at", `${upright(dock) ? b.offsetTop : b.offsetLeft}px`);
   }
   const tint = $("tools").style;
   tint.setProperty("--note", paper(style.note));
@@ -137,6 +142,7 @@ function refresh(): void {
   hover = canvas.matches(":hover") ? hoverAt(toWorld(pointer)) : null;
   canvas.style.cursor = tool === "hand" || spaceDown ? "grab" : tool !== "select" ? "crosshair" : cursorAt(toWorld(pointer));
   options();
+  placeOffer();
   tour.follow({ note: current, items: store.items, camera, editing: !!editing });
 }
 
@@ -170,8 +176,6 @@ function options(): void {
     if (is("note")) {
       notes = true;
       colors(NOTE_COLORS, color, (v) => { style.note = v; patch({ color: v }); });
-      out.push({ kind: "sep" }, { kind: "text", label: "Casillas", name: "tasks", on: sel.every((i) => "text" in i && tasks.hasTasks(i.text)),
-        run: () => (editing ? edit(tasks.toggleRange(editor.text, editor.start, editor.end)) : makeTasks(sel)) });
     } else if (markers) {
       colors(MARKER_COLORS, color, (v) => { style.marker = v; patch({ color: v }); });
       widths(MARKER_WIDTHS, width, (v) => { style.markerWidth = v; patch({ width: v }); });
@@ -182,6 +186,11 @@ function options(): void {
     } else if (is("text", "shape", "stroke", "connector") && !anyMarker) {
       colors(INK_COLORS, color, (v) => { style.ink = v; patch({ color: v }); });
       if (is("shape", "stroke", "connector")) widths(WIDTHS, width, (v) => { style.width = v; patch({ width: v }); });
+    }
+    if (is("note", "text", "shape")) {
+      if (out.length) out.push({ kind: "sep" });
+      out.push({ kind: "text", label: "Tareas", name: "tasks", on: sel.every((i) => "text" in i && tasks.hasTasks(i.text)),
+        run: () => (editing ? edit(tasks.toggleRange(editor.text, editor.start, editor.end)) : makeTasks(sel)) });
     }
     if (out.length) out.push({ kind: "sep" });
     if (oneGroup(sel)) out.push({ kind: "text", label: "Desagrupar", key: "Ctrl Mayús G", run: ungroup });
@@ -194,7 +203,7 @@ function options(): void {
       { kind: "text", label: "Duplicar", run: then(duplicate) },
       { kind: "text", label: "Eliminar", name: "danger", run: then(removeSelected) },
     );
-  } else if (tool === "note") {
+  } else if (tool === "note" || tool === "tasks") {
     notes = true;
     colors(NOTE_COLORS, style.note, (v) => (style.note = v));
   } else if (tool === "marker") {
@@ -296,7 +305,10 @@ function makeTasks(sel: Item[]): void {
 }
 
 /** Cambia el texto sin descolocar los estilos de sus palabras. */
-const retext = <T extends Item & { text: string; marks?: Marks }>(i: T, text: string): T => ({ ...i, text, marks: realign(i.marks, i.text, text) });
+const retext = <T extends Item & { text: string; marks?: Marks }>(i: T, text: string): T => {
+  const next = { ...i, text, marks: realign(i.marks, i.text, text) };
+  return next.type === "text" ? { ...next, h: textHeight(text, next.w, next.size, next.look, next.marks) } : next;
+};
 
 const oneGroup = (sel: Item[]) => sel.length > 1 && !!sel[0].group && sel.every((i) => i.group === sel[0].group);
 function group(): void {
@@ -384,7 +396,7 @@ function zoomFit(go: (c: Camera) => void = moveCamera): void {
   const lookup = lookupIn(store.items);
   const b = union(store.items.map((i) => boundsOf(i, lookup)));
   if (!b) return go({ x: 0, y: 0, zoom: 1 });
-  const z = Math.min(2, Math.max(MIN_ZOOM, Math.min((visible() - 120) / b.w, (canvas.clientHeight - 240) / b.h)));
+  const z = Math.min(2, Math.max(MIN_ZOOM, Math.min((visible() - (upright(dock) ? 224 : 120)) / b.w, (canvas.clientHeight - (dock === "top" ? 312 : 240)) / b.h)));
   go({ zoom: z, x: b.x + b.w / 2 - middle().x / z, y: b.y + b.h / 2 - middle().y / z });
 }
 
@@ -438,9 +450,11 @@ function startEdit(id: string, fresh = false): void {
   refresh();
   // El panel no debe tapar lo que se escribe.
   if ("w" in i) {
-    const z = camera.zoom, top = (i.y - camera.y) * z, under = top + i.h * z - (canvas.clientHeight - PANEL);
-    const dy = Math.min(under, top - 72);
-    if (dy > 0) glideTo({ ...camera, y: camera.y + dy / z });
+    const z = camera.zoom, top = (i.y - camera.y) * z, gap = covered(), under = top + i.h * z - (canvas.clientHeight - gap.bottom);
+    const left = (i.x - camera.x) * z, dy = Math.max(0, Math.min(under, top - gap.top));
+    // Tampoco las herramientas, si están a un lado.
+    const dx = dock === "left" ? Math.min(0, left - gap.left) : dock === "right" ? Math.max(0, Math.min(left + i.w * z - visible() + gap.right, left - gap.left)) : 0;
+    if (dx || dy) glideTo({ ...camera, x: camera.x + dx / z, y: camera.y + dy / z });
   }
 }
 
@@ -476,7 +490,7 @@ function placeEditor(): void {
   s.height = `${box.h}px`;
   s.padding = `${pad}px 0 0`;
   s.fontSize = `${size}px`;
-  s.textAlign = i.type === "note" && tasks.hasTasks(i.text) ? "left" : look?.align ?? (i.type === "text" ? "left" : "center");
+  s.textAlign = "text" in i && tasks.hasTasks(i.text) ? "left" : look?.align ?? (i.type === "text" ? "left" : "center");
   s.fontFamily = familyOf(look);
   s.fontWeight = look?.bold ? "700" : "400";
   s.fontStyle = look?.italic ? "italic" : "normal";
@@ -485,12 +499,13 @@ function placeEditor(): void {
   s.transform = `translate(${(box.x - camera.x) * camera.zoom}px, ${(box.y - camera.y) * camera.zoom}px) scale(${camera.zoom})`;
 }
 
-const inNote = () => store.items.find((i) => i.id === editing?.id)?.type === "note";
+/** En una unión no hay sitio para tareas. */
+const takesTasks = () => store.items.find((i) => i.id === editing?.id)?.type !== "connector";
 function edit(e: tasks.Edit): void {
   editor.retext(editor.text.slice(0, e.from) + e.put + editor.text.slice(e.to), e.caret);
 }
 editor.el.addEventListener("keydown", (e) => {
-  if (e.isComposing || e.altKey || e.shiftKey || !inNote()) return;
+  if (e.isComposing || e.altKey || e.shiftKey || !takesTasks()) return;
   const { text: value, start: a, end: b } = editor;
   const ctrl = e.ctrlKey || e.metaKey;
   const change = e.key === "Enter" ? (ctrl ? tasks.check(value, a) : tasks.enter(value, a, b))
@@ -499,7 +514,7 @@ editor.el.addEventListener("keydown", (e) => {
 });
 /** Pasa al tablero lo que se escribe; `typed` son las letras recién tecleadas. */
 function written(typed: number): void {
-  const box = typed && inNote() ? tasks.typed(editor.text, editor.start, typed) : null;
+  const box = typed && takesTasks() ? tasks.typed(editor.text, editor.start, typed) : null;
   // Poner la casilla es otro cambio, que vuelve a pasar por aquí.
   if (box) return edit(box);
   const { text, marks, look } = editor;
@@ -742,8 +757,49 @@ function drawStroke(p: Point, kind: "pen" | "marker"): Gesture {
       }
       show();
     },
-    end: () => store.commit(),
+    end() {
+      store.commit();
+      const found = kind === "pen" && joining !== "never" ? joinable(store.items, id, camera.zoom, { id: newId(), color: style.link, width: style.linkWidth }) : null;
+      if (!found) return;
+      // Va aparte en el historial: Deshacer devuelve la línea tal como se dibujó.
+      if (joining === "always") return store.commit(found.items);
+      const s = smooth(points, camera.zoom);
+      offer = { ...found, over: store.items, at: { x: s[s.length - 2], y: s[s.length - 1] } };
+    },
   };
+}
+
+type Joins = "ask" | "always" | "never";
+/** Qué hacer al dibujar una línea que llega a otra o que va de un objeto a otro. */
+let joining: Joins = (["always", "never"] as const).find((j) => j === localStorage.getItem("unir")) ?? "ask";
+/** Unión que se ofrece junto a la línea recién dibujada, mientras no cambie nada más. */
+let offer: (Joining & { over: Items; at: Point }) | null = null;
+let offerTimer = 0;
+function setJoining(j: Joins): void {
+  joining = j;
+  localStorage.setItem("unir", j);
+  paintChoices();
+}
+function join(): void {
+  const o = offer;
+  offer = null;
+  if (o && o.over === store.items) store.commit(o.items);
+  else refresh();
+}
+/** Coloca la oferta junto al final de la línea, sin salirse ni quedar bajo las barras. */
+function placeOffer(): void {
+  const el = $("join");
+  if (offer && (offer.over !== store.items || editing)) offer = null;
+  if (el.hidden === !!offer) {
+    clearTimeout(offerTimer);
+    el.hidden = !offer;
+    if (offer) offerTimer = window.setTimeout(() => { offer = null; refresh(); }, 10000);
+  }
+  if (!offer) return;
+  $("join-go").firstChild!.textContent = t(offer.kind === "link" ? "Unir objetos" : "Unir líneas");
+  const gap = covered(), x = (offer.at.x - camera.x) * camera.zoom, y = (offer.at.y - camera.y) * camera.zoom;
+  const fit = (v: number, min: number, max: number) => Math.round(Math.max(min, Math.min(v, max)));
+  el.style.transform = `translate(${fit(x + 16, gap.left, visible() - gap.right - el.offsetWidth)}px, ${fit(y + 16, gap.top, canvas.clientHeight - gap.bottom - el.offsetHeight)}px)`;
 }
 
 function erase(start: Point): Gesture {
@@ -860,22 +916,23 @@ function branch(sibling: boolean): void {
 function reveal(b: Box): void {
   const z = camera.zoom, x = (b.x - camera.x) * z, y = (b.y - camera.y) * z;
   const shift = (from: number, to: number, min: number, max: number) => (from < min ? from - min : to > max ? Math.min(to - max, from - min) : 0);
-  const dx = shift(x, x + b.w * z, 40, visible() - 40), dy = shift(y, y + b.h * z, 90, canvas.clientHeight - PANEL);
+  const gap = covered(), dx = shift(x, x + b.w * z, gap.left, visible() - gap.right), dy = shift(y, y + b.h * z, gap.top + 18, canvas.clientHeight - gap.bottom);
   if (dx || dy) glideTo({ zoom: z, x: camera.x + dx / z, y: camera.y + dy / z });
 }
 
 /** Las notas y textos nuevos se crean al soltar, para que el foco pase bien al editor. */
-function place(p: Point, kind: "note" | "text"): Gesture {
+function place(p: Point, kind: "note" | "text" | "tasks"): Gesture {
   return {
     move() {},
     end() {
       const id = newId();
-      const item: Item = kind === "note"
+      const item: Item = kind !== "text"
         ? { id, type: "note", x: p.x - NOTE_SIZE / 2, y: p.y - NOTE_SIZE / 2, w: NOTE_SIZE, h: NOTE_SIZE, color: style.note, text: "" }
         : { id, type: "text", x: p.x, y: p.y - (style.size * TEXT_LINE) / 2, w: style.size * 14, h: style.size * TEXT_LINE, color: style.ink, size: style.size, text: "", look: style.look };
       tool = "select";
       store.preview([...store.items, item]);
       startEdit(id, true);
+      if (kind === "tasks") edit(tasks.toggleRange("", 0, 0));
     },
   };
 }
@@ -885,7 +942,7 @@ function begin(p: Point, e: PointerEvent): Gesture | null {
   if (e.button !== 0) return null;
   switch (tool) {
     case "select": return selectDown(p, e);
-    case "note": case "text": return place(p, tool);
+    case "note": case "text": case "tasks": return place(p, tool);
     case "pen": case "marker": return drawStroke(p, tool);
     case "eraser": return erase(p);
     case "rect": case "ellipse": return drawShape(p, tool);
@@ -899,6 +956,7 @@ canvas.addEventListener("pointerdown", (e) => {
   stopGlide();
   // Impide el cambio de foco nativo, que cerraría el editor recién abierto.
   e.preventDefault();
+  if (offer) { offer = null; placeOffer(); }
   finishEdit();
   canvas.focus();
   pointer = eventPoint(e);
@@ -1241,7 +1299,7 @@ function visit(id: string, item: string | null): void {
     finishEdit();
     tool = "select";
     selection = new Set([i.id]);
-    const room = Math.min((visible() - 160) / b.w, (canvas.clientHeight - 280) / b.h);
+    const room = Math.min((visible() - (upright(dock) ? 224 : 160)) / b.w, (canvas.clientHeight - (dock === "top" ? 320 : 280)) / b.h);
     const zoom = Math.max(MIN_ZOOM, Math.min(Math.max(camera.zoom, 0.75), room));
     const m = middle();
     glideTo({ zoom, x: b.x + b.w / 2 - m.x / zoom, y: b.y + b.h / 2 - m.y / zoom });
@@ -1384,6 +1442,9 @@ const commands: Record<string, () => void> = {
   "empty-trash": () => void purgeNotes(trash.map((n) => n.id)),
   update: () => void updateNow(),
   settings: openSettings,
+  join,
+  "join-always": () => { setJoining("always"); join(); toast(t("Las líneas se unirán solas. Puedes cambiarlo en Configuración.")); },
+  "join-no": () => { offer = null; refresh(); },
   tour: () => inTurn(startTour),
   "tour-next": () => { if (tour.next()) commands.tour(); else refresh(); },
   "tour-close": () => { tour.close(); refresh(); },
@@ -1401,6 +1462,53 @@ function pickTool(id: Tool | "image"): void {
 }
 setupTips();
 const { toggle: toggleSide, done: sideDone, shift: sideShift } = setupSide();
+
+// ---------- Barra de herramientas ----------
+
+function placeTools(): void {
+  const el = $("tools"), card = $("tour"), floats = document.body.classList.contains("side-open") && !sideShift();
+  const area = { x: 16, y: 72, w: visible() - 32, h: canvas.clientHeight - 88 };
+  const blocks: Box[] = [];
+  if (floats) blocks.push({ x: 0, y: 0, w: $("side").offsetWidth, h: canvas.clientHeight });
+  if (!card.hidden) blocks.push({ x: visible() - 16 - card.offsetWidth, y: 72, w: card.offsetWidth, h: card.offsetHeight });
+  const bar = fitBar(dock, area, blocks, TOOLS.length);
+  document.body.dataset.dock = dock;
+  el.classList.toggle("bare", !bar.labels);
+  for (const [k, v] of [["--size", bar.size], ["--x", bar.x], ["--y", bar.y]] as const) el.style.setProperty(k, `${v}px`);
+  // El panel se centra en lo que queda libre al lado y, si no cabe, se parte en más filas.
+  const from = dock === "left" ? bar.x + bar.w + 12 : floats ? $("side").offsetWidth + 12 : 8, to = dock === "right" ? bar.x - 12 : visible() - 8;
+  $("stage").style.setProperty("--aside", `${(from + to - visible()) / 2}px`);
+  $("stage").style.setProperty("--room", `${to - from}px`);
+  refresh();
+}
+function setDock(d: Dock): void {
+  if (d === dock) return;
+  dock = d;
+  localStorage.setItem("barra", d);
+  placeTools();
+  paintChoices();
+}
+/** El asa lleva la barra al lado más cercano mientras se arrastra; un clic la pasa al siguiente. */
+function setupGrip(): void {
+  const grip = $("grip");
+  let from: Point | null = null, moved = false;
+  grip.addEventListener("pointerdown", (e) => { if (e.button === 0) { from = { x: e.clientX, y: e.clientY }; moved = false; grip.setPointerCapture(e.pointerId); } });
+  grip.addEventListener("pointermove", (e) => {
+    if (!from) return;
+    moved ||= Math.hypot(e.clientX - from.x, e.clientY - from.y) > 6;
+    if (moved) setDock(nearestDock(eventPoint(e), { x: 0, y: 56, w: visible(), h: canvas.clientHeight - 56 }));
+  });
+  for (const type of ["pointerup", "pointercancel"]) grip.addEventListener(type, () => { from = null; });
+  grip.addEventListener("click", () => { if (!moved) setDock(DOCKS[(DOCKS.indexOf(dock) + 1) % 4]); moved = false; });
+}
+{
+  // Se recoloca sola cuando cambia la ventana o aparece la lista o el tutorial.
+  const seen = new ResizeObserver(placeTools);
+  seen.observe($("stage"));
+  seen.observe($("tour"));
+  let open = document.body.className;
+  new MutationObserver(() => { if (open !== (open = document.body.className)) placeTools(); }).observe(document.body, { attributeFilter: ["class"] });
+}
 
 search.addEventListener("input", () => { spot = null; refresh(); });
 onRead(() => { if (search.value.trim()) refresh(); });
@@ -1474,6 +1582,12 @@ addEventListener("keydown", (e) => {
   const onButton = e.target instanceof HTMLButtonElement;
   if (e.key === " " && !onButton) { e.preventDefault(); if (!spaceDown) { spaceDown = true; refresh(); } return; }
   if (e.key === "Delete" || e.key === "Backspace") return removeSelected();
+  if (offer && !onButton && (e.key === "Enter" || e.key === "Escape")) {
+    e.preventDefault();
+    if (e.key === "Enter") return join();
+    offer = null;
+    return refresh();
+  }
   if (e.key === "Escape") {
     if (selection.size) { selection = new Set(); refresh(); }
     else setTool("select");
@@ -1612,6 +1726,8 @@ function useLang(l: Lang): void {
   localStorage.setItem("idioma", l);
   translatePage();
   buildTools(pickTool);
+  setupGrip();
+  paintChoices();
   buildColors();
   paintUpdate();
   tour.relabel();
@@ -1629,6 +1745,12 @@ settings.querySelector<HTMLElement>(".close")!.onclick = () => settings.close();
 settings.addEventListener("click", (e) => { if (e.target === settings) settings.close(); });
 settings.addEventListener("close", () => canvas.focus());
 for (const b of $("languages").querySelectorAll<HTMLElement>("button")) b.onclick = () => useLang(b.dataset.lang as Lang);
+function paintChoices(): void {
+  for (const b of document.querySelectorAll<HTMLElement>("[data-place]")) b.setAttribute("aria-pressed", String(b.dataset.place === dock));
+  for (const b of document.querySelectorAll<HTMLElement>("[data-join]")) b.setAttribute("aria-pressed", String(b.dataset.join === joining));
+}
+for (const b of document.querySelectorAll<HTMLElement>("[data-place]")) b.onclick = () => setDock(b.dataset.place as Dock);
+for (const b of document.querySelectorAll<HTMLElement>("[data-join]")) b.onclick = () => setJoining(b.dataset.join as Joins);
 $("version-check").onclick = () => { if (newest) { settings.close(); void updateNow(); } else void lookForUpdate(); };
 
 // Las fechas de la lista («Hoy», «Ayer») cambian aunque no se toque nada.

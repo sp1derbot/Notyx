@@ -91,6 +91,11 @@
         <div id="look" role="group" aria-label="Letra" hidden></div>
         <div id="options"></div>
       </div>
+      <div id="join" role="group" aria-label="Unir la línea" hidden>
+        <button id="join-go" data-cmd="join" class="main"><span></span><kbd>Intro</kbd></button>
+        <button data-cmd="join-always">Siempre</button>
+        <button data-cmd="join-no" class="icon" aria-label="No unir"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+      </div>
       <nav id="tools" aria-label="Herramientas"></nav>
     </main>
 
@@ -117,7 +122,15 @@
       </section>
       <section>
         <h3>Idioma</h3>
-        <div id="languages" role="group" aria-label="Idioma"><button data-lang="en" lang="en">English</button><button data-lang="es" lang="es">Español</button></div>
+        <div id="languages" class="choice" role="group" aria-label="Idioma"><button data-lang="en" lang="en">English</button><button data-lang="es" lang="es">Español</button></div>
+      </section>
+      <section>
+        <h3>Barra de herramientas</h3>
+        <div class="choice" role="group" aria-label="Barra de herramientas"><button data-place="bottom">Abajo</button><button data-place="top">Arriba</button><button data-place="left">Izquierda</button><button data-place="right">Derecha</button></div>
+      </section>
+      <section>
+        <h3>Unir líneas al dibujarlas</h3>
+        <div class="choice" role="group" aria-label="Unir líneas al dibujarlas"><button data-join="ask">Preguntar</button><button data-join="always">Siempre</button><button data-join="never">Nunca</button></div>
       </section>
       <section>
         <h3>Actualizaciones</h3>

@@ -2,7 +2,7 @@ import { lang, t } from "./lang";
 import type { Look } from "./model";
 
 export type Tool =
-  | "select" | "hand" | "note" | "text" | "rect" | "ellipse" | "connector" | "pen" | "marker" | "eraser";
+  | "select" | "hand" | "note" | "tasks" | "text" | "rect" | "ellipse" | "connector" | "pen" | "marker" | "eraser";
 
 export const line = (d: string) =>
   `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
@@ -12,6 +12,7 @@ export const TOOLS: { id: Tool | "image"; label: string; short: string; key: str
   { id: "select", label: "Seleccionar", short: "Elegir", key: "V", icon: line('<path d="M5 3l6 17 2.5-7 7-2.5z"/>') },
   { id: "hand", label: "Mover el tablero", short: "Mover", key: "H", icon: line('<path d="M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3"/>') },
   { id: "note", label: "Nota adhesiva", short: "Nota", key: "N", cut: true, icon: line('<path fill="var(--note)" stroke="none" d="M6 3h12a3 3 0 0 1 3 3v9l-6 6H6a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3z"/><path fill="#1c1917" fill-opacity=".35" stroke="none" d="M21 15h-3a3 3 0 0 0-3 3v3z"/>') },
+  { id: "tasks", label: "Lista de tareas", short: "Tareas", key: "L", icon: line('<rect x="3" y="4" width="6.5" height="6.5" rx="1.5"/><path d="M4.8 7.2l1.3 1.3L9.5 4.5M13 7h8M13 17h8"/><rect x="3" y="14" width="6.5" height="6.5" rx="1.5"/>') },
   { id: "text", label: "Texto", short: "Texto", key: "T", icon: line('<path d="M5 7V4h14v3M12 4v16M9 20h6"/>') },
   { id: "pen", label: "Lápiz", short: "Lápiz", key: "P", icon: line('<path d="M5 16l1-4 9-9 3.5 3.5-9 9zM12.8 5.2l3.5 3.5"/><path stroke="var(--pen)" stroke-width="3" d="M4 21h16"/>') },
   { id: "marker", label: "Resaltador", short: "Resaltar", key: "M", icon: line('<path d="M8 12l7-9 5 4-7 9H9.5L8 14.5zM8 14.5L5.5 17H10l1-1"/><path stroke="var(--marker)" stroke-width="3" d="M4 21h16"/>') },
@@ -70,8 +71,10 @@ export function setupTips(): void {
     tip.replaceChildren(el.dataset.tip!, ...(keys.length ? [box] : []));
     tip.hidden = false;
     const a = el.getBoundingClientRect(), t = tip.getBoundingClientRect();
-    const x = Math.max(8, Math.min(innerWidth - t.width - 8, a.left + (a.width - t.width) / 2));
-    const y = a.top > innerHeight / 2 ? a.top - t.height - 8 : a.bottom + 8;
+    // Con las herramientas a un lado, encima o debajo taparía la siguiente.
+    const place = document.body.dataset.dock, beside = !!el.closest("#tools") && (place === "left" || place === "right");
+    const x = beside ? (place === "left" ? a.right + 12 : a.left - t.width - 12) : Math.max(8, Math.min(innerWidth - t.width - 8, a.left + (a.width - t.width) / 2));
+    const y = beside ? a.top + (a.height - t.height) / 2 : a.top > innerHeight / 2 ? a.top - t.height - 8 : a.bottom + 8;
     tip.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
   };
   const target = (e: Event) => (e.target as Element).closest?.<HTMLElement>("[data-tip]") ?? null;
@@ -132,7 +135,12 @@ export function askPurge(question: string): Promise<boolean> {
 }
 
 export function buildTools(pick: (id: Tool | "image") => void): void {
-  $("tools").replaceChildren();
+  const grip = document.createElement("button");
+  grip.id = "grip";
+  grip.dataset.tip = t("Arrastra para llevar la barra a otro lado");
+  grip.setAttribute("aria-label", t("Cambiar la barra de lado"));
+  grip.innerHTML = line('<path d="M9 6v.01M15 6v.01M9 12v.01M15 12v.01M9 18v.01M15 18v.01"/>');
+  $("tools").replaceChildren(grip);
   for (const tool of TOOLS) {
     const b = document.createElement("button");
     b.dataset.tool = tool.id;
@@ -140,7 +148,7 @@ export function buildTools(pick: (id: Tool | "image") => void): void {
     b.dataset.key = tool.key;
     b.setAttribute("aria-label", t(tool.label));
     b.innerHTML = tool.icon;
-    b.append(t(tool.short));
+    b.append(Object.assign(document.createElement("span"), { textContent: t(tool.short) }));
     b.onclick = () => pick(tool.id);
     if (tool.cut) $("tools").append(separator());
     $("tools").append(b);

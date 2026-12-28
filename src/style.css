@@ -234,6 +234,7 @@ kbd {
 #tour.done .tick { display: flex; animation: appear .22s var(--ease); }
 #tour.done footer { display: none; }
 [data-step="note"] [data-tool="note"]:not([aria-pressed="true"]),
+[data-step="new-tasks"] [data-tool="tasks"]:not([aria-pressed="true"]),
 [data-step="pen"] [data-tool="pen"]:not([aria-pressed="true"]),
 [data-step="tasks"] [data-tool="select"]:not([aria-pressed="true"]),
 [data-step="tasks"] #options .tasks:not([aria-pressed="true"]),
@@ -242,28 +243,52 @@ kbd {
 
 /* 16 de radio menos 4 de margen interior dan los 12 de los botones. */
 #tools, #panel {
-  position: absolute; left: 50%; display: flex; align-items: center; width: max-content; padding: 4px; translate: calc(-50% - var(--shift) / 2) 0;
+  position: absolute; display: flex; align-items: center; width: max-content; padding: 4px;
   background: var(--sheet); border-radius: 16px; box-shadow: 0 0 0 1px var(--line);
 }
-#tools { bottom: 16px; }
+/* El sitio y el tamaño los calcula `fitBar`. */
+#tools { left: 0; top: 0; translate: var(--x, 0) var(--y, 0); --w: var(--size, 64px); --h: 56px; }
+#tools.bare { --h: 40px; }
+:is([data-dock="left"], [data-dock="right"]) #tools { flex-direction: column; --w: 64px; --h: var(--size, 56px); }
+:is([data-dock="left"], [data-dock="right"]) #tools.bare { --w: 40px; }
+#tools.bare button span { display: none; }
+#tools #grip { width: 20px; height: var(--h); color: var(--muted); cursor: grab; touch-action: none; }
+#tools #grip:active { cursor: grabbing; transform: none; }
+:is([data-dock="left"], [data-dock="right"]) #tools #grip { width: var(--w); height: 20px; & svg { rotate: 90deg; } }
+#tools #grip svg { width: 18px; height: 18px; stroke-width: 2.25; }
 /* Fondo de la herramienta activa: se desliza de una a otra. */
 #tools::before {
-  content: ""; position: absolute; left: 0; top: 4px; width: 64px; height: 56px; border-radius: 12px;
-  background: var(--active); translate: var(--at, 4px) 0;
+  content: ""; position: absolute; left: 0; top: 4px; width: var(--w); height: var(--h); border-radius: 12px;
+  background: var(--active); translate: var(--at, 24px) 0;
 }
+:is([data-dock="left"], [data-dock="right"]) #tools::before { left: 4px; top: 0; translate: 0 var(--at, 24px); }
 .ready #tools::before { transition: translate .26s var(--ease); }
 #tools button {
-  position: relative;  width: 64px; height: 56px; padding: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+  position: relative; width: var(--w); height: var(--h); padding: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
   font-size: 11px; line-height: 16px; border-radius: 12px; color: var(--text-2);
 }
 #tools svg { width: 22px; height: 22px; }
 #tools button:not([aria-pressed="true"]):hover { background: var(--raised); color: var(--text); }
 #tools button[aria-pressed="true"] { color: var(--on-active); }
 #tools .sep { height: 32px; margin: 0 4px; }
+:is([data-dock="left"], [data-dock="right"]) #tools .sep { width: 32px; height: 1px; margin: 4px 0; }
 
 /* Letra, colores y orden comparten panel, en dos filas. */
-#panel { bottom: 92px; flex-direction: column; }
-#look, #options { display: flex; align-items: center; justify-content: center; gap: 4px; }
+#panel { max-width: var(--room, none); left: 50%; bottom: 92px; flex-direction: column; translate: calc(-50% - var(--shift) / 2 + var(--aside, 0px)) 0; }
+[data-dock]:not([data-dock="bottom"]) #panel { bottom: 16px; }
+[data-dock="top"] #toast { top: 148px; }
+
+/* Oferta de unir la línea recién dibujada. */
+#join {
+  position: absolute; left: 0; top: 0; display: flex; align-items: center; gap: 4px; padding: 4px; white-space: nowrap;
+  background: var(--raised); border-radius: 14px; box-shadow: 0 0 0 1px var(--line);
+}
+#join button { height: 36px; padding: 0 12px; border-radius: 10px; color: var(--text-2); }
+#join button:not(.main):hover { background: #47413d; color: var(--text); }
+#join .main { color: var(--on-accent); }
+#join .icon { width: 36px; padding: 0; display: grid; place-items: center; }
+#join:not([hidden]) { animation: fade .18s var(--ease); }
+#look, #options { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px; }
 #look { align-self: stretch; margin-bottom: 4px; padding-bottom: 4px; border-bottom: 1px solid var(--line); }
 #options button { height: 36px; padding: 0 12px; border-radius: 12px; color: var(--text-2); white-space: nowrap; }
 #options button:hover { background: var(--raised); color: var(--text); }
@@ -349,10 +374,10 @@ dialog[open]::backdrop { animation: fade .22s var(--ease); }
 #colors label.on i { background: var(--c); }
 #colors input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
 #colors label:focus-within { outline: 2px solid var(--accent-ink); outline-offset: 2px; }
-#languages { padding: 4px; gap: 4px; background: var(--board); border-radius: 14px; }
-#languages button { flex: 1; height: 36px; background: none; color: var(--text-2); }
-#languages button:hover { background: var(--raised); color: var(--text); }
-#languages [aria-pressed="true"], #languages [aria-pressed="true"]:hover { background: var(--active); color: var(--on-active); }
+#settings .choice { display: flex; padding: 4px; gap: 4px; background: var(--board); border-radius: 14px; }
+#settings .choice button { flex: 1; height: 36px; background: none; color: var(--text-2); }
+#settings .choice button:hover { background: var(--raised); color: var(--text); }
+#settings .choice [aria-pressed="true"], #settings .choice [aria-pressed="true"]:hover { background: var(--active); color: var(--on-active); }
 #settings .version { align-items: center; justify-content: space-between; }
 #settings .version p { margin: 0; font-size: 14px; line-height: 20px; font-weight: 500; }
 #settings .version button { flex: none; }

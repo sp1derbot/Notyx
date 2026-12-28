@@ -22,6 +22,12 @@ const EN: Record<string, string> = {
   "Se quitó la carpeta «{carpeta}»": "Folder “{carpeta}” was removed",
   "Se quitó la carpeta «{carpeta}». Sus notas siguen en la lista.": "Folder “{carpeta}” was removed. Its notes are still in the list.",
   "La carpeta ya no existe.": "The folder no longer exists.",
+  // Barra de herramientas y unión de líneas
+  "Barra de herramientas": "Toolbar", "Abajo": "Bottom", "Arriba": "Top", "Izquierda": "Left", "Derecha": "Right",
+  "Arrastra para llevar la barra a otro lado": "Drag to move the toolbar to another side", "Cambiar la barra de lado": "Move the toolbar to another side",
+  "Unir líneas al dibujarlas": "Join lines as you draw", "Preguntar": "Ask", "Siempre": "Always", "Nunca": "Never", "Unir la línea": "Join the line",
+  "Unir objetos": "Connect objects", "Unir líneas": "Join lines", "No unir": "Don't join", "Intro": "Enter",
+  "Las líneas se unirán solas. Puedes cambiarlo en Configuración.": "Lines will join on their own. You can change this in Settings.",
   // Barra de arriba
   "Tablero": "Board", "Texto del objeto": "Object text", "Actualizar": "Update", "Tutorial": "Tutorial", "Deshacer": "Undo", "Rehacer": "Redo",
   "Alejar": "Zoom out", "Acercar": "Zoom in", "Volver al 100%": "Back to 100%", "Ver todo": "Fit everything", "Mayús 1": "Shift 1",
@@ -31,13 +37,13 @@ const EN: Record<string, string> = {
   "Añadir una imagen": "Add an image", "También puedes pegar o soltar una imagen en el tablero": "You can also paste or drop an image on the board",
   // Herramientas
   "Herramientas": "Tools", "Seleccionar": "Select", "Elegir": "Select", "Mover el tablero": "Move the board", "Mover": "Move",
-  "Nota adhesiva": "Sticky note", "Nota": "Note", "Texto": "Text", "Lápiz": "Pen", "Resaltador": "Highlighter", "Resaltar": "Highlight",
+  "Nota adhesiva": "Sticky note", "Lista de tareas": "Checklist", "Tareas": "Checklist", "Nota": "Note", "Texto": "Text", "Lápiz": "Pen", "Resaltador": "Highlighter", "Resaltar": "Highlight",
   "Borrador de trazos": "Stroke eraser", "Borrar": "Erase", "Rectángulo": "Rectangle", "Cuadro": "Box", "Elipse": "Ellipse",
   "Conector": "Connector", "Imagen": "Image",
   // Opciones
   "Opciones": "Options", "Amarillo": "Yellow", "Naranja": "Orange", "Rosa": "Pink", "Lima": "Lime", "Celeste": "Light blue", "Blanco": "White",
   "Tinta": "Ink", "Azul": "Blue", "Rojo": "Red", "Verde": "Green", "Violeta": "Purple", "Fino": "Thin", "Medio": "Medium", "Grueso": "Thick",
-  "Casillas": "Checkboxes", "Letra": "Font", "Al frente": "To front", "Al fondo": "To back", "Duplicar": "Duplicate", "Agrupar": "Group", "Desagrupar": "Ungroup", "Ctrl Mayús G": "Ctrl Shift G",
+  "Letra": "Font", "Al frente": "To front", "Al fondo": "To back", "Duplicar": "Duplicate", "Agrupar": "Group", "Desagrupar": "Ungroup", "Ctrl Mayús G": "Ctrl Shift G",
   // Letra
   "Alinear a la izquierda": "Align left", "Centrar": "Center", "Alinear a la derecha": "Align right", "Letra más pequeña": "Smaller text",
   "Letra más grande": "Larger text", "Tamaño de la letra": "Text size", "Varios": "Mixed", "Ajustar la letra al sitio": "Fit text to the space", "Negrita": "Bold", "Cursiva": "Italic",
@@ -52,8 +58,8 @@ const EN: Record<string, string> = {
   "Muévete por el tablero": "Move around the board",
   "No tiene bordes. Gira la rueda para acercarte o alejarte, y arrastra con Espacio pulsado para desplazarte.": "It has no edges. Turn the wheel to zoom in or out, and hold Space while you drag to move.",
   "Haz una lista de tareas": "Make a task list",
-  "Pulsa Elegir, haz clic en tu nota y después en Casillas. Luego marca la casilla con un clic.": "Press Select, click your note and then Checkboxes. Click the checkbox to tick it.",
-  "Pulsa Nota, haz clic en el tablero y escribe [], un espacio y la tarea. Haz clic fuera y marca la casilla.": "Press Note, click the board and type [], a space and the task. Click outside it and tick the checkbox.",
+  "Pulsa Elegir, haz clic en tu nota y después en Tareas, en la barra de colores. Luego marca la casilla con un clic.": "Press Select, click your note and then Checklist, next to the colors. Click the checkbox to tick it.",
+  "Pulsa Tareas, haz clic en el tablero y escribe la primera. Haz clic fuera y marca la casilla.": "Press Checklist, click the board and type the first task. Click outside it and tick the checkbox.",
   "Ya sabes lo básico": "You know the basics",
   "Todo se guarda solo. En Notas tienes tus tableros, y lo que elimines espera 30 días en la papelera.": "Everything saves on its own. Your boards are in Notes, and anything you delete stays in the trash for 30 days.",
   "Paso {n} de {total}": "Step {n} of {total}", "Empezar": "Start", "Terminar": "Finish", "Saltar paso": "Skip step", "Ahora no": "Not now", "Salir": "Exit",

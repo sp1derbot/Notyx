@@ -1,11 +1,11 @@
 {
-  "version": "0.23.0",
-  "notes": "Checklists anywhere, a toolbar you can move, and lines that join themselves.\n\n- New Checklist tool (`L`). You can also turn any note, box, ellipse or text into a checklist, tick tasks with a click and see how many are done\n- Move the toolbar to the top, bottom, left or right: drag its handle or pick a side in Settings. It shrinks or steps aside when the note list or the tutorial opens\n- Draw a line with the pen from one object to another and Notyx offers to turn it into a real connection. Lines that end where another one starts can be joined into one\n- Choose in Settings whether joining lines should ask, always happen or never happen\n\nDownload `Notyx_0.23.0_x64-setup.exe` below. Windows 10 or 11, 64-bit.",
-  "pub_date": "2026-12-28T02:04:20.482Z",
+  "version": "0.23.1",
+  "notes": "Turn the lists you already wrote into checklists.\n\n- Select a text with a list written with dashes and press Checklist: each dash becomes a checkbox, in the same text. The title and the rest stay as they are\n- Without dashes, a first line ending in a colon is treated as the title and gets no checkbox\n\nDownload `Notyx_0.23.1_x64-setup.exe` below. Windows 10 or 11, 64-bit.",
+  "pub_date": "2026-12-28T02:21:44.389Z",
   "platforms": {
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVROEFyUk51WkhpWjRlQzhvZHVMR3FLdCs1YUpQQ2EzT0xDRkdRUStNbDdoTk5YbWJ5K00zaXhJQVd2alh5cHJxYzM1dVdVeFpTYVN1V1ZtYlZZZm0vYXhHY0RjNmI4Q3c4PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4NDIzNDU5CWZpbGU6Tm90eXhfMC4yMy4wX3g2NC1zZXR1cC5leGUJdmVyc2lvbjowLjIzLjAKYkdjWThoUUxsaHNOcnRzbVBNV3N2Q0N3U3NYT3FvSXBvUjVUY0Y0R1l0UWlxek5weTJSc3Axb3RlVFZibFFiYnlrN2pBd1d3Z3pNQytGUDJyT25xRHc9PQo=",
-      "url": "https://github.com/sp1derbot/Notyx/raw/main/Notyx_0.23.0_x64-setup.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVROEFyUk51WkhpWjJsWmcrdGZ3ZmI2Y1JJVUF1anpWVjc3S214ZG1iYmF3emZDazl0eU9pUDZVck44OUJ3SnRRNEFPM3U2SkkwYSt2ZFpZaUZtWVlnMVo5MDZtQ0VUd3dFPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4NDI0NTAzCWZpbGU6Tm90eXhfMC4yMy4xX3g2NC1zZXR1cC5leGUJdmVyc2lvbjowLjIzLjEKam1RYWlEOWpYL0RvL0xXay91Q01EUWpMUXQ1L3JHbzhDMUFnbXY5RTdFWlh4OTRCSE1VL0JmNGZhejZWd0R5bmduRjdkRDdaZlVHSFV6aTZUUGVpRHc9PQo=",
+      "url": "https://github.com/sp1derbot/Notyx/raw/main/Notyx_0.23.1_x64-setup.exe"
     }
   }
 }

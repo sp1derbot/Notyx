@@ -22,12 +22,23 @@ export function toggleDone(text: string, n: number): string {
   return lines.join("\n");
 }
 
-/** Convierte las líneas en tareas, o las devuelve a texto si ya lo eran todas. Las vacías se respetan. */
-export function toggleTasks(text: string): string {
+/** Guion o punto con el que se escribe una lista a mano, con o sin los corchetes de otros programas. */
+const BULLET = /^\s*(?:[-–—•*·]\s+(?:\[( |x)?\]\s+)?|[-•](?=\p{L}))/iu;
+const isTitle = (line: string) => /:\s*$/.test(line);
+
+/**
+ * Convierte las líneas en tareas, o las devuelve a texto si ya lo eran todas. En una lista con guiones,
+ * las casillas ocupan su lugar y el resto queda igual. Sin guiones, un título acabado en dos puntos no
+ * es una tarea. Las líneas vacías se respetan. `clear` quita las casillas aunque haya más texto.
+ */
+export function toggleTasks(text: string, clear = false): string {
   const lines = text.split("\n");
   const full = lines.filter((l) => l.trim());
   if (!full.length) return OPEN;
-  const off = full.every(isTask);
+  if (full.some((l) => BULLET.test(l))) return lines.map((l) => l.replace(BULLET, (_, x) => (x?.trim() ? DONE : OPEN))).join("\n");
+  const rest = full.filter((l) => !isTitle(l) || isTask(l));
+  if (rest.length && !clear && !rest.every(isTask)) return lines.map((l) => (!l.trim() || isTask(l) || isTitle(l) ? l : OPEN + l)).join("\n");
+  const off = clear || rest.length > 0;
   return lines.map((l) => (off ? plain(l) : !l.trim() || isTask(l) ? l : OPEN + l)).join("\n");
 }
 

@@ -301,7 +301,7 @@ function makeTasks(sel: Item[]): void {
   // Si unas notas ya tienen casillas y otras no, primero las tienen todas.
   const all = sel.every((i) => "text" in i && tasks.hasTasks(i.text));
   const ids = new Set(sel.filter((i) => "text" in i && i.text.trim() && tasks.hasTasks(i.text) === all).map((i) => i.id));
-  store.commit(store.items.map((i) => (ids.has(i.id) && "text" in i ? retext(i, tasks.toggleTasks(i.text)) : i)));
+  store.commit(store.items.map((i) => (ids.has(i.id) && "text" in i ? retext(i, tasks.toggleTasks(i.text, all)) : i)));
 }
 
 /** Cambia el texto sin descolocar los estilos de sus palabras. */

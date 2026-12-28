@@ -58,3 +58,14 @@ it("cuenta las tareas hechas y no los renglones normales", () => {
   expect(tasksProgress("Compra\n☑ Pan\n☐ Leche\n\n☑ Té")).toEqual({ done: 2, total: 3 });
   expect(tasksProgress("Compra")).toEqual({ done: 0, total: 0 });
 });
+
+it("una lista con guiones pasa a casillas en su sitio y el título queda igual", () => {
+  const list = "Pendiente IMPORTANTE:\n\n- Grabar\n- Poner ads en Roblox - Studio.\n•Icono";
+  const made = "Pendiente IMPORTANTE:\n\n☐ Grabar\n☐ Poner ads en Roblox - Studio.\n☐ Icono";
+  expect(toggleTasks(list)).toBe(made);
+  expect(toggleTasks(made)).toBe("Pendiente IMPORTANTE:\n\nGrabar\nPoner ads en Roblox - Studio.\nIcono");
+  expect(toggleTasks("Compra\n- [x] pan\n* sal\n-5 grados")).toBe("Compra\n☑ pan\n☐ sal\n-5 grados");
+  expect(toggleTasks("Compra:\npan\nsal")).toBe("Compra:\n☐ pan\n☐ sal");
+  expect(toggleTasks("Compra:")).toBe("☐ Compra:");
+  expect(toggleTasks("Compra\n☑ pan", true)).toBe("Compra\npan");
+});
